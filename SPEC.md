@@ -1,6 +1,6 @@
 # RubyQuill (`rubyquill.org`) — Master Architecture & Specification
 **Publisher:** Gemstone Software (`gemstone.software`)  
-**Export Archive Extension:** `.rquill` (Standard `.zip` archive of project directory)
+**Backup Archive Extension:** `.rquill` (Standard `.zip` archive of project directory)
 
 ---
 
@@ -63,9 +63,9 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
     └── images/                     # Embedded/linked images with color, greyscale, and b&w variants
 ```
 
-### Import / Export
-* **Export:** zip project dir to `.rquill` (excludes `.rq.lock`).
-* **Import:** require `rq.project_config.json` in the archive. If the target slug exists, return a **409 warning** unless `confirm_overwrite=true` (then delete-and-replace).
+### Backup / Restore
+* **Backup:** zip project dir to `.rquill` (excludes `.rq.lock`).
+* **Restore:** require `rq.project_config.json` in the archive. If the target slug exists, return a **409 warning** unless `confirm_overwrite=true` (then delete-and-replace).
 
 ### File Format Rules:
 1. **UUIDv7 Naming:** Every scene, folder, lore card, and WAL checkpoint uses time-ordered UUIDv7 (`0195...`). Renaming a scene or moving it across chapters never renames the underlying file on disk. Project folders use URL-encoded title slugs (not UUIDs).
@@ -189,8 +189,8 @@ Single-pass background counter stripping HTML tags, comments, and annotations, u
 ---
 
 ## 7. Compiler & Export Pipeline
-1. **Archive Export (`.rquill`):**
-   * Packages the project directory (excluding `.rq.lock`) into a timestamped `.rquill` zip download.
+1. **Project Backup (`.rquill`):**
+   * Packages the project directory (excluding `.rq.lock`) into a timestamped `.rquill` zip download. Restore unpacks the archive back into `projects_dir` (with confirmed overwrite when replacing).
 2. **Manuscript Compilation:**
    * Traverses `front_matter/{variation}` -> `manuscript/` (following `_folder.json` order arrays) -> `back_matter/{variation}`.
    * Resolves Jinja2/Liquid template substitutions and injects auto-generated glossaries.
@@ -214,4 +214,4 @@ Single-pass background counter stripping HTML tags, comments, and annotations, u
 * **Milestone 1:** Project scaffolding, filesystem engine, UUIDv7 generator, `_folder.json` tree loader, `.rq.lock` session lock, and atomic checkpoint + `.ndjson` WAL saver + Git auto-commit.
 * **Milestone 2:** 3-Pane React UI (`Binder` | `TipTap Editor` | `Story Bible Inspector`), drag-and-drop binder reordering, live word/page/token counters, and custom nodes (Scene Breaks, Footnotes, Inline Comments).
 * **Milestone 3:** Story Bible CRUD (Characters, Locations, Lore), TipTap keyword highlighting + HoverCards, BFS indirect reference graph calculator, and Hunspell backend spellcheck with custom project dictionary.
-* **Milestone 4:** Jinja2/Liquid template pass, auto-glossary generator, front/backmatter variation selector, Pandoc `.docx`/`.odt`/`.epub` compiler, and `.rquill` zip exporter.
+* **Milestone 4:** Jinja2/Liquid template pass, auto-glossary generator, front/backmatter variation selector, Pandoc `.docx`/`.odt`/`.epub` compiler, and polished `.rquill` backup/restore UX.

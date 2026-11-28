@@ -11,11 +11,11 @@ from starlette.background import BackgroundTask
 
 from app.auth import get_current_user
 from app.fs.gitops import auto_commit
-from app.fs.import_export import (
-    ImportConflictError,
-    ImportValidationError,
-    export_project,
-    import_project,
+from app.fs.backup_restore import (
+    RestoreConflictError,
+    RestoreValidationError,
+    backup_project,
+    restore_project,
 )
 from app.fs.lock import LockService
 from app.fs.paths import normalize_api_slug, resolve_project
@@ -80,8 +80,8 @@ def create_project(body: CreateProjectBody) -> dict[str, Any]:
     return {"project": project}
 
 
-@router.post("/import")
-async def import_rquill(
+@router.post("/restore")
+async def restore_rquill(
     file: UploadFile = File(...),
     confirm_overwrite: bool = Form(False),
 ) -> dict[str, Any]:
@@ -94,8 +94,8 @@ async def import_rquill(
         tmp = Path(tmp_fh.name)
         tmp_fh.write(raw)
     try:
-        result = import_project(tmp, confirm_overwrite=confirm_overwrite)
-    except ImportConflictError as exc:
+        result = restore_project(tmp, confirm_overwrite=confirm_overwrite)
+    except RestoreConflictError as exc:
         raise HTTPException(
             status_code=409,
             detail={
@@ -106,7 +106,7 @@ async def import_rquill(
                 "confirm_overwrite_required": True,
             },
         ) from exc
-    except ImportValidationError as exc:
+    except RestoreValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     finally:
         tmp.unlink(missing_ok=True)
@@ -129,11 +129,11 @@ def get_project(slug: str) -> dict[str, Any]:
     return {"project": project}
 
 
-@router.get("/{slug}/export")
-def export_rquill(slug: str) -> FileResponse:
+@router.get("/{slug}/backup")
+def backup_rquill(slug: str) -> FileResponse:
     project_slug = _slug_param(slug)
     try:
-        path = export_project(project_slug)
+        path = backup_project(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     filename = f"{project_slug}.rquill"

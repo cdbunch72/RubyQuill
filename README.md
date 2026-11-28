@@ -2,7 +2,7 @@
 
 Local filesystem-first story IDE for drafting, worldbuilding, and manuscript export.
 
-See [`SPEC.md`](./SPEC.md) for the full architecture. This repo is at **Milestone 1**: backend filesystem engine (UUIDv7, binder tree, session lock, WAL, atomic checkpoints, Git auto-commit, XDG config, `.rquill` import/export) plus a Vite/React shell.
+See [`SPEC.md`](./SPEC.md) for the full architecture. This repo is at **Milestone 1**: backend filesystem engine (UUIDv7, binder tree, session lock, WAL, atomic checkpoints, Git auto-commit, XDG config, `.rquill` backup/restore) plus a Vite/React shell.
 
 ## Stack
 
@@ -51,8 +51,8 @@ pytest -q
 | GET/PUT | `/api/config` | Read/update app TOML (`projects_dir`, lock timeout, …) |
 | GET | `/api/health` | Liveness |
 | GET/POST | `/api/projects` | List / create projects (slug = URL-encoded title) |
-| POST | `/api/projects/import` | Import `.rquill` (`confirm_overwrite` for delete-and-replace) |
-| GET | `/api/projects/{slug}/export` | Download `.rquill` |
+| POST | `/api/projects/restore` | Restore `.rquill` backup (`confirm_overwrite` for delete-and-replace) |
+| GET | `/api/projects/{slug}/backup` | Download `.rquill` backup |
 | POST | `/api/projects/{slug}/open` | Acquire `.rq.lock` + load binder tree |
 | POST | `/api/projects/{slug}/lock/heartbeat` | Lock heartbeat |
 | POST | `/api/projects/{slug}/lock/force` | Force-acquire lock |

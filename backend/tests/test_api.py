@@ -84,17 +84,17 @@ def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
     assert loaded.json()["title"] == "API Scene"
     assert "Hello from the API" in loaded.json()["body_html"]
 
-    exported = client.get(f"/api/projects/{slug}/export")
-    assert exported.status_code == 200
-    assert exported.headers["content-type"].startswith("application/zip")
+    backed_up = client.get(f"/api/projects/{slug}/backup")
+    assert backed_up.status_code == 200
+    assert backed_up.headers["content-type"].startswith("application/zip")
 
 
 def _patch_settings(settings: Settings, monkeypatch) -> None:
     import app.api.config_routes as config_api
     import app.api.projects as projects_api
     import app.api.scenes as scenes_api
+    import app.fs.backup_restore as backup_mod
     import app.fs.gitops as gitops_mod
-    import app.fs.import_export as import_mod
     import app.fs.lock as lock_mod
     import app.fs.paths as paths_mod
     import app.fs.project as project_mod
@@ -111,7 +111,7 @@ def _patch_settings(settings: Settings, monkeypatch) -> None:
         scenes_mod,
         gitops_mod,
         wal_mod,
-        import_mod,
+        backup_mod,
         projects_api,
         scenes_api,
         config_api,

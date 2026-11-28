@@ -60,7 +60,7 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         "app.fs.wal",
         "app.fs.scenes",
         "app.fs.gitops",
-        "app.fs.import_export",
+        "app.fs.backup_restore",
         "app.main",
         "app.api.projects",
         "app.api.scenes",
