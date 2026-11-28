@@ -1,4 +1,4 @@
-"""Pytest fixtures — isolate workspaces under a temp directory."""
+"""Pytest fixtures — isolate XDG config + projects_dir under temp paths."""
 
 from __future__ import annotations
 
@@ -12,14 +12,42 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from app.app_config import save_app_config  # noqa: E402
 from app.config import Settings, get_settings  # noqa: E402
+from app.fs.paths import PROJECT_CONFIG_NAME  # noqa: E402
 from app.fs.project import create_project_layout  # noqa: E402
 
 
 @pytest.fixture
 def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     get_settings.cache_clear()
-    s = Settings(workspaces_root=tmp_path / "workspaces")
+
+    xdg_config = tmp_path / "config"
+    xdg_data = tmp_path / "data"
+    projects = xdg_data / "RubyQuill"
+    projects.mkdir(parents=True)
+    xdg_config.mkdir(parents=True)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(xdg_config))
+    monkeypatch.setenv("XDG_DATA_HOME", str(xdg_data))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir(exist_ok=True)
+
+    save_app_config(
+        {
+            "projects_dir": str(projects),
+            "lock_stale_seconds": 1800,
+            "wal_checkpoint_interval_seconds": 30,
+            "git_auto_commit_interval_seconds": 600,
+        }
+    )
+
+    s = Settings(
+        projects_dir=projects,
+        lock_stale_seconds=1800,
+        wal_checkpoint_interval_seconds=30,
+        git_auto_commit_interval_seconds=600,
+    )
 
     def _get() -> Settings:
         return s
@@ -32,7 +60,11 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         "app.fs.wal",
         "app.fs.scenes",
         "app.fs.gitops",
+        "app.fs.import_export",
         "app.main",
+        "app.api.projects",
+        "app.api.scenes",
+        "app.api.config_routes",
     ]
     for mod_name in modules:
         mod = sys.modules.get(mod_name)
@@ -55,5 +87,5 @@ def project(settings: Settings, user_id: str) -> dict:
         title="Test Manuscript",
         settings=settings,
     )
-    with open(root / "project.json", encoding="utf-8") as fh:
+    with open(root / PROJECT_CONFIG_NAME, encoding="utf-8") as fh:
         return json.load(fh)

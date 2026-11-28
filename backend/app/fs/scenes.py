@@ -41,8 +41,9 @@ class SceneService:
         self.settings = settings or get_settings()
         self.wal = WalService(self.settings)
 
-    def load(self, user_id: str, project_id: str, scene_id: str) -> SceneDocument:
-        paths = find_scene_paths(user_id, project_id, scene_id)
+    def load(self, user_id: str, project_slug: str, scene_id: str) -> SceneDocument:
+        del user_id  # reserved for auth-scoped reads in v0.5
+        paths = find_scene_paths(project_slug, scene_id)
         if paths is None:
             raise FileNotFoundError(f"Scene not found: {scene_id}")
         html_path, meta_path = paths
@@ -53,8 +54,7 @@ class SceneService:
         title = meta.get("title", title)
 
         recovery = self.wal.recovery_payload(
-            user_id,
-            project_id,
+            project_slug,
             scene_id,
             scene_checkpoint_id=meta.get("checkpoint_id"),
         )
@@ -74,7 +74,7 @@ class SceneService:
     def checkpoint(
         self,
         user_id: str,
-        project_id: str,
+        project_slug: str,
         scene_id: str,
         body_html: str,
         title: Optional[str] = None,
@@ -83,7 +83,7 @@ class SceneService:
         summary: str = "manual checkpoint",
     ) -> dict[str, Any]:
         """Atomically persist scene HTML, update sidecar, append WAL checkpoint."""
-        paths = find_scene_paths(user_id, project_id, scene_id)
+        paths = find_scene_paths(project_slug, scene_id)
         if paths is None:
             raise FileNotFoundError(f"Scene not found: {scene_id}")
         html_path, meta_path = paths
@@ -110,14 +110,14 @@ class SceneService:
         )
 
         wal_entry = self.wal.append_checkpoint(
-            user_id, project_id, scene_id, checkpoint_id=checkpoint_id
+            user_id, project_slug, scene_id, checkpoint_id=checkpoint_id
         )
 
         commit_info = None
         if git_commit:
             result = auto_commit(
                 user_id,
-                project_id,
+                project_slug,
                 summary=summary,
                 settings=self.settings,
             )
@@ -139,14 +139,14 @@ class SceneService:
     def append_steps(
         self,
         user_id: str,
-        project_id: str,
+        project_slug: str,
         scene_id: str,
         steps: list[dict[str, Any]],
         parent_checkpoint: Optional[str] = None,
     ) -> dict[str, Any]:
         return self.wal.append_steps(
             user_id,
-            project_id,
+            project_slug,
             scene_id,
             steps=steps,
             parent_checkpoint=parent_checkpoint,

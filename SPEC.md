@@ -23,13 +23,20 @@
 ---
 
 ## 3. On-Disk Project Directory Structure
-All paths are scoped under `./workspaces/{user_id}/{project_uuid7}/` (defaulting to `user_id = "local_admin"` in v0.1).
+
+### App-wide config (XDG)
+* **TOML:** `$XDG_CONFIG_HOME/RubyQuill/config.toml` (fallback `~/.config/RubyQuill/config.toml`).
+* Key setting: `projects_dir` (default `$XDG_DATA_HOME/RubyQuill`, fallback `~/.local/share/RubyQuill`).
+* Also: `lock_stale_seconds` (default **1800** / 30 minutes), WAL/git intervals.
+
+### Project directories
+Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of the title (`urllib.parse.quote(title, safe="")`), so `"My Novel"` → `My%20Novel` and `"My_Novel"` → `My_Novel` are distinct. API routes use the slug. An internal UUIDv7 `id` is stored in project config for future use.
 
 ```text
-workspaces/local_admin/0195f8a0-0000-7000-8000-000000000001/
+~/.local/share/RubyQuill/My%20Novel/
 ├── .git/
 ├── .rq.lock                        # Active session-cookie lock file
-├── project.json                    # Global project settings, compile targets, custom styles
+├── rq.project_config.json          # Project settings, compile targets, custom styles
 ├── _wal/
 │   └── 0195f8a2-7c4b-7...ndjson    # Append-only ProseMirror Step WAL per scene
 ├── _trash/                         # Soft-deleted scenes and lore cards (never hard-unlink)
@@ -56,8 +63,12 @@ workspaces/local_admin/0195f8a0-0000-7000-8000-000000000001/
     └── images/                     # Embedded/linked images with color, greyscale, and b&w variants
 ```
 
+### Import / Export
+* **Export:** zip project dir to `.rquill` (excludes `.rq.lock`).
+* **Import:** require `rq.project_config.json` in the archive. If the target slug exists, return a **409 warning** unless `confirm_overwrite=true` (then delete-and-replace).
+
 ### File Format Rules:
-1. **UUIDv7 Naming:** Every scene, folder, lore card, and WAL checkpoint uses time-ordered UUIDv7 (`0195...`). Renaming a scene or moving it across chapters never renames the underlying file on disk.
+1. **UUIDv7 Naming:** Every scene, folder, lore card, and WAL checkpoint uses time-ordered UUIDv7 (`0195...`). Renaming a scene or moving it across chapters never renames the underlying file on disk. Project folders use URL-encoded title slugs (not UUIDs).
 2. **Self-Describing Scene HTML Header & Pretty Printing:**
    * Every scene `.html` file starts with an HTML comment header:
      `<!-- rq:scene id="0195f8a3-..." title="The Ambush" meta="0195f8a3-....json" -->`
@@ -87,6 +98,7 @@ workspaces/local_admin/0195f8a0-0000-7000-8000-000000000001/
 * On project open, the backend verifies `.rq.lock`.
 * Lock payload: `{"user_id": "local_admin", "session_id": "<uuid7>", "acquired_at": "<iso8601>", "heartbeat_at": "<iso8601>"}`.
 * The active browser tab holds the matching `session_id` cookie and sends a heartbeat via WebSocket every 10s.
+* Lock is **stale** after `lock_stale_seconds` without heartbeat (default **1800** / 30 minutes — long enough to assume the user walked away).
 * If a second tab or browser opens the project with a mismatched `session_id`, it opens in **Read-Only Mode** with an explicit `"Force Acquire Lock"` button.
 
 ### B. Real-Time WAL (`onTransaction`) + 30-Second Atomic Checkpoints
@@ -114,7 +126,7 @@ workspaces/local_admin/0195f8a0-0000-7000-8000-000000000001/
 2. **Scene Markers (Custom Node `<hr data-rq-break="none|minor|major">`):**
    * Visually rendered in editor as a subtle divider (`none`), blank space (`minor`), or centered glyph/ornament (`major`).
 3. **Footnotes (Custom Inline Node `<sup data-rq-footnote-id="..." data-rq-content="...">`):**
-   * Clicking or hovering opens an inline popover editor for the footnote text. Placement (`end-of-page`, `end-of-scene`, `end-of-chapter`, `end-of-book`) is configured in `project.json` for compile time.
+   * Clicking or hovering opens an inline popover editor for the footnote text. Placement (`end-of-page`, `end-of-scene`, `end-of-chapter`, `end-of-book`) is configured in `rq.project_config.json` for compile time.
 4. **Inline Annotations / Comments (Custom Mark `<mark data-rq-comment="...">`):**
    * Author notes highlighted in the editor and stripped automatically during manuscript compilation.
 5. **Template / Variable Substitution Pills (`{{ ... }}`):**

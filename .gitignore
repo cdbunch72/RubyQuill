@@ -222,7 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# RubyQuill runtime workspaces (per-user project data)
+# Legacy local workspaces path (pre-XDG); projects now live under XDG_DATA_HOME
 workspaces/
 
 # Node / frontend

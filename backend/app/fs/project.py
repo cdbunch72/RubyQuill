@@ -1,4 +1,4 @@
-"""Project creation and project.json management."""
+"""Project creation and rq.project_config.json management."""
 
 from __future__ import annotations
 
@@ -10,12 +10,11 @@ from typing import Any
 
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
-from app.fs.paths import project_root, user_root
+from app.fs.paths import PROJECT_CONFIG_NAME, project_root, projects_root, title_to_slug
 from app.uuid7 import uuid7_str
 
 
 DEFAULT_PROJECT = {
-    "title": "Untitled Manuscript",
     "author": "local_admin",
     "footnote_placement": "end-of-chapter",
     "compile_targets": ["docx", "odt", "html", "epub"],
@@ -31,13 +30,14 @@ def _now_iso() -> str:
 def create_project_layout(
     user_id: str,
     title: str = "Untitled Manuscript",
-    project_id: str | None = None,
+    slug: str | None = None,
     settings: Settings | None = None,
 ) -> Path:
     """Create a full RubyQuill project directory tree and initialize git."""
     settings = settings or get_settings()
-    pid = project_id or uuid7_str()
-    root = project_root(user_id, pid, settings)
+    project_slug = slug or title_to_slug(title)
+    internal_id = uuid7_str()
+    root = project_root(project_slug, settings)
     if root.exists():
         raise FileExistsError(f"Project already exists: {root}")
 
@@ -57,7 +57,6 @@ def create_project_layout(
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
 
-    # Seed hierarchy: Section -> Chapter -> Scene
     section_id = uuid7_str()
     chapter_id = uuid7_str()
     scene_id = uuid7_str()
@@ -126,13 +125,14 @@ def create_project_layout(
 
     project_doc = {
         **DEFAULT_PROJECT,
-        "id": pid,
+        "id": internal_id,
+        "slug": project_slug,
         "title": title,
         "author": user_id,
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
     }
-    _write_json(root / "project.json", project_doc)
+    _write_json(root / PROJECT_CONFIG_NAME, project_doc)
 
     gitignore = "\n".join([".rq.lock", "*.html.tmp", "*.json.tmp", ".DS_Store", ""])
     atomic_write_text(root / ".gitignore", gitignore)
@@ -172,19 +172,19 @@ class ProjectService:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
 
-    def list_projects(self, user_id: str) -> list[dict[str, Any]]:
-        base = user_root(user_id, self.settings)
+    def list_projects(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        del user_id  # reserved for v0.5 multi-user; storage is flat under projects_dir
+        base = projects_root(self.settings)
         projects: list[dict[str, Any]] = []
-        if not base.is_dir():
-            return projects
         for child in sorted(base.iterdir()):
-            pj = child / "project.json"
+            pj = child / PROJECT_CONFIG_NAME
             if child.is_dir() and pj.is_file():
                 with open(pj, encoding="utf-8") as fh:
                     data = json.load(fh)
                 projects.append(
                     {
                         "id": data.get("id", child.name),
+                        "slug": data.get("slug", child.name),
                         "title": data.get("title", child.name),
                         "path": str(child),
                         "updated_at": data.get("updated_at"),
@@ -194,13 +194,13 @@ class ProjectService:
 
     def create(self, user_id: str, title: str) -> dict[str, Any]:
         root = create_project_layout(user_id, title=title, settings=self.settings)
-        with open(root / "project.json", encoding="utf-8") as fh:
+        with open(root / PROJECT_CONFIG_NAME, encoding="utf-8") as fh:
             return json.load(fh)
 
-    def get(self, user_id: str, project_id: str) -> dict[str, Any]:
-        root = project_root(user_id, project_id, self.settings)
-        pj = root / "project.json"
+    def get(self, slug: str) -> dict[str, Any]:
+        root = project_root(slug, self.settings)
+        pj = root / PROJECT_CONFIG_NAME
         if not pj.is_file():
-            raise FileNotFoundError(f"Project not found: {user_id}/{project_id}")
+            raise FileNotFoundError(f"Project not found: {slug}")
         with open(pj, encoding="utf-8") as fh:
             return json.load(fh)

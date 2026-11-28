@@ -9,13 +9,14 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.auth import get_current_user
 from app.fs.lock import LockService
+from app.fs.paths import normalize_api_slug
 from app.fs.scenes import SceneService
 
 router = APIRouter(tags=["websocket"])
 
 
-@router.websocket("/ws/projects/{project_id}")
-async def project_socket(websocket: WebSocket, project_id: str) -> None:
+@router.websocket("/ws/projects/{slug}")
+async def project_socket(websocket: WebSocket, slug: str) -> None:
     """Protocol (JSON messages):
 
     Client -> Server:
@@ -37,6 +38,13 @@ async def project_socket(websocket: WebSocket, project_id: str) -> None:
     scenes = SceneService()
 
     try:
+        project_slug = normalize_api_slug(slug)
+    except ValueError as exc:
+        await _send(websocket, {"type": "error", "message": str(exc)})
+        await websocket.close()
+        return
+
+    try:
         while True:
             raw = await websocket.receive_text()
             try:
@@ -49,7 +57,7 @@ async def project_socket(websocket: WebSocket, project_id: str) -> None:
             try:
                 if mtype == "hello":
                     result = locks.open_project(
-                        user["id"], project_id, msg.get("session_id")
+                        user["id"], project_slug, msg.get("session_id")
                     )
                     await _send(
                         websocket,
@@ -62,9 +70,7 @@ async def project_socket(websocket: WebSocket, project_id: str) -> None:
                         },
                     )
                 elif mtype == "heartbeat":
-                    lock = locks.heartbeat(
-                        user["id"], project_id, msg["session_id"]
-                    )
+                    lock = locks.heartbeat(project_slug, msg["session_id"])
                     await _send(
                         websocket,
                         {"type": "heartbeat_ack", "lock": lock.to_dict()},
@@ -74,7 +80,7 @@ async def project_socket(websocket: WebSocket, project_id: str) -> None:
                         raise ValueError("scene_id required")
                     entry = scenes.append_steps(
                         user["id"],
-                        project_id,
+                        project_slug,
                         msg["scene_id"],
                         steps=msg.get("steps") or [],
                         parent_checkpoint=msg.get("parent_checkpoint"),
@@ -85,7 +91,7 @@ async def project_socket(websocket: WebSocket, project_id: str) -> None:
                         raise ValueError("scene_id required")
                     result = scenes.checkpoint(
                         user["id"],
-                        project_id,
+                        project_slug,
                         msg["scene_id"],
                         body_html=msg.get("body_html", ""),
                         title=msg.get("title"),

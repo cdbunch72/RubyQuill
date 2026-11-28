@@ -1,0 +1,40 @@
+"""App-wide configuration API (XDG TOML)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Optional
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from app.app_config import load_app_config, update_app_config
+from app.config import reload_settings
+
+router = APIRouter(prefix="/api/config", tags=["config"])
+
+
+class UpdateConfigBody(BaseModel):
+    projects_dir: Optional[str] = None
+    lock_stale_seconds: Optional[int] = Field(default=None, ge=60)
+    wal_checkpoint_interval_seconds: Optional[int] = Field(default=None, ge=5)
+    git_auto_commit_interval_seconds: Optional[int] = Field(default=None, ge=60)
+
+
+@router.get("")
+def get_config() -> dict[str, Any]:
+    cfg = load_app_config(create_if_missing=True)
+    return {"config": cfg}
+
+
+@router.put("")
+def put_config(body: UpdateConfigBody) -> dict[str, Any]:
+    updates = body.model_dump(exclude_none=True)
+    if "projects_dir" in updates:
+        updates["projects_dir"] = str(Path(updates["projects_dir"]).expanduser())
+    try:
+        cfg = update_app_config(updates)
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    reload_settings()
+    return {"config": cfg}

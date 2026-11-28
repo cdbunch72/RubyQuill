@@ -43,11 +43,11 @@ class LockService:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
 
-    def lock_path(self, user_id: str, project_id: str) -> Path:
-        return resolve_project(user_id, project_id, self.settings) / ".rq.lock"
+    def lock_path(self, project_slug: str) -> Path:
+        return resolve_project(project_slug, self.settings) / ".rq.lock"
 
-    def read(self, user_id: str, project_id: str) -> Optional[LockInfo]:
-        path = self.lock_path(user_id, project_id)
+    def read(self, project_slug: str) -> Optional[LockInfo]:
+        path = self.lock_path(project_slug)
         if not path.is_file():
             return None
         with open(path, encoding="utf-8") as fh:
@@ -62,11 +62,11 @@ class LockService:
     def open_project(
         self,
         user_id: str,
-        project_id: str,
+        project_slug: str,
         session_id: Optional[str] = None,
     ) -> LockResult:
         """Acquire lock if free/stale/same session; otherwise return read-only."""
-        existing = self.read(user_id, project_id)
+        existing = self.read(project_slug)
         now = _now_iso()
         sid = session_id or uuid7_str()
 
@@ -77,7 +77,7 @@ class LockService:
                 acquired_at=now,
                 heartbeat_at=now,
             )
-            self._write(user_id, project_id, lock)
+            self._write(project_slug, lock)
             return LockResult(
                 mode="read_write",
                 lock=lock,
@@ -87,7 +87,7 @@ class LockService:
 
         if existing.session_id == sid:
             existing.heartbeat_at = now
-            self._write(user_id, project_id, existing)
+            self._write(project_slug, existing)
             return LockResult(
                 mode="read_write",
                 lock=existing,
@@ -102,21 +102,21 @@ class LockService:
             message="Project locked by another session",
         )
 
-    def heartbeat(self, user_id: str, project_id: str, session_id: str) -> LockInfo:
-        existing = self.read(user_id, project_id)
+    def heartbeat(self, project_slug: str, session_id: str) -> LockInfo:
+        existing = self.read(project_slug)
         if existing is None or existing.session_id != session_id:
             raise PermissionError("Cannot heartbeat: session does not hold the lock")
         existing.heartbeat_at = _now_iso()
-        self._write(user_id, project_id, existing)
+        self._write(project_slug, existing)
         return existing
 
     def force_acquire(
         self,
         user_id: str,
-        project_id: str,
+        project_slug: str,
         session_id: Optional[str] = None,
     ) -> ForceAcquireResult:
-        previous = self.read(user_id, project_id)
+        previous = self.read(project_slug)
         now = _now_iso()
         lock = LockInfo(
             user_id=user_id,
@@ -124,16 +124,16 @@ class LockService:
             acquired_at=now,
             heartbeat_at=now,
         )
-        self._write(user_id, project_id, lock)
+        self._write(project_slug, lock)
         return ForceAcquireResult(lock=lock, previous=previous)
 
-    def release(self, user_id: str, project_id: str, session_id: str) -> bool:
-        existing = self.read(user_id, project_id)
+    def release(self, project_slug: str, session_id: str) -> bool:
+        existing = self.read(project_slug)
         if existing is None:
             return True
         if existing.session_id != session_id:
             return False
-        path = self.lock_path(user_id, project_id)
+        path = self.lock_path(project_slug)
         try:
             path.unlink()
         except FileNotFoundError:
@@ -150,8 +150,8 @@ class LockService:
         age = (datetime.now(timezone.utc) - hb).total_seconds()
         return age > self.settings.lock_stale_seconds
 
-    def _write(self, user_id: str, project_id: str, lock: LockInfo) -> None:
-        path = self.lock_path(user_id, project_id)
+    def _write(self, project_slug: str, lock: LockInfo) -> None:
+        path = self.lock_path(project_slug)
         atomic_write_text(
             path,
             json.dumps(lock.to_dict(), indent=2, ensure_ascii=False) + "\n",

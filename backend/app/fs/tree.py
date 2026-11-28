@@ -35,18 +35,18 @@ class FolderNode:
 
 @dataclass
 class ManuscriptTree:
-    project_id: str
+    project_slug: str
     root: FolderNode
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "project_id": self.project_id,
+            "project_slug": self.project_slug,
             "tree": _node_to_dict(self.root),
         }
 
 
-def load_manuscript_tree(user_id: str, project_id: str) -> ManuscriptTree:
-    root_path = resolve_project(user_id, project_id)
+def load_manuscript_tree(project_slug: str) -> ManuscriptTree:
+    root_path = resolve_project(project_slug)
     manuscript = root_path / "manuscript"
     root_meta = _read_folder(manuscript / "_folder.json")
     root = FolderNode(
@@ -57,7 +57,7 @@ def load_manuscript_tree(user_id: str, project_id: str) -> ManuscriptTree:
         meta=root_meta,
         children=_load_sections(manuscript, root_meta.get("order", [])),
     )
-    return ManuscriptTree(project_id=project_id, root=root)
+    return ManuscriptTree(project_slug=project_slug, root=root)
 
 
 def write_folder_meta(folder_dir: Path, meta: dict[str, Any]) -> None:
@@ -171,9 +171,9 @@ def _node_to_dict(node: FolderNode | SceneNode) -> dict[str, Any]:
     }
 
 
-def find_scene_paths(user_id: str, project_id: str, scene_id: str) -> Optional[tuple[Path, Path]]:
+def find_scene_paths(project_slug: str, scene_id: str) -> Optional[tuple[Path, Path]]:
     """Locate a scene's .html and .json paths by walking the manuscript tree."""
-    tree = load_manuscript_tree(user_id, project_id)
+    tree = load_manuscript_tree(project_slug)
 
     def walk(node: FolderNode | SceneNode) -> Optional[tuple[Path, Path]]:
         if isinstance(node, SceneNode):

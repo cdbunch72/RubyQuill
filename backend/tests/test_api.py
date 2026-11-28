@@ -1,6 +1,8 @@
-"""API smoke tests for Milestone 1 endpoints."""
+"""API smoke tests for slug-based projects + config."""
 
 from __future__ import annotations
+
+from urllib.parse import quote
 
 from fastapi.testclient import TestClient
 
@@ -15,43 +17,33 @@ def test_health():
     assert resp.json()["status"] == "ok"
 
 
+def test_config_get_put(settings: Settings, monkeypatch):
+    _patch_settings(settings, monkeypatch)
+    client = TestClient(app)
+
+    got = client.get("/api/config")
+    assert got.status_code == 200
+    assert got.json()["config"]["lock_stale_seconds"] == 1800
+
+    put = client.put(
+        "/api/config",
+        json={"lock_stale_seconds": 1800, "projects_dir": str(settings.projects_dir)},
+    )
+    assert put.status_code == 200
+    assert put.json()["config"]["projects_dir"] == str(settings.projects_dir)
+
+
 def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
-    # Ensure API stack sees the temp workspaces root.
-    import app.fs.paths as paths_mod
-    import app.fs.project as project_mod
-    import app.fs.lock as lock_mod
-    import app.fs.scenes as scenes_mod
-    import app.fs.gitops as gitops_mod
-    import app.fs.wal as wal_mod
-    import app.api.projects as projects_api
-    import app.api.scenes as scenes_api
-
-    def _get() -> Settings:
-        return settings
-
-    for mod in (
-        paths_mod,
-        project_mod,
-        lock_mod,
-        scenes_mod,
-        gitops_mod,
-        wal_mod,
-        projects_api,
-        scenes_api,
-    ):
-        if hasattr(mod, "get_settings"):
-            monkeypatch.setattr(mod, "get_settings", _get)
-
-    # Services construct with get_settings() at init — patch config too.
-    monkeypatch.setattr("app.config.get_settings", _get)
-
+    _patch_settings(settings, monkeypatch)
     client = TestClient(app)
 
     created = client.post("/api/projects", json={"title": "API Manuscript"})
     assert created.status_code == 200
-    project_id = created.json()["project"]["id"]
+    project = created.json()["project"]
+    slug = project["slug"]
+    assert slug == quote("API Manuscript", safe="")
 
-    opened = client.post(f"/api/projects/{project_id}/open", json={})
+    opened = client.post(f"/api/projects/{slug}/open", json={})
     assert opened.status_code == 200
     body = opened.json()
     assert body["mode"] == "read_write"
@@ -64,19 +56,19 @@ def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
     scene_id = scene["id"]
 
     hb = client.post(
-        f"/api/projects/{project_id}/lock/heartbeat",
+        f"/api/projects/{slug}/lock/heartbeat",
         json={"session_id": session_id},
     )
     assert hb.status_code == 200
 
     steps = client.post(
-        f"/api/projects/{project_id}/scenes/{scene_id}/wal/steps",
+        f"/api/projects/{slug}/scenes/{scene_id}/wal/steps",
         json={"steps": [{"stepType": "replace"}], "parent_checkpoint": None},
     )
     assert steps.status_code == 200
 
     ck = client.post(
-        f"/api/projects/{project_id}/scenes/{scene_id}/checkpoint",
+        f"/api/projects/{slug}/scenes/{scene_id}/checkpoint",
         json={
             "body_html": "<p>Hello from the API.</p>",
             "title": "API Scene",
@@ -87,7 +79,44 @@ def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
     assert ck.status_code == 200
     assert ck.json()["checkpoint_id"]
 
-    loaded = client.get(f"/api/projects/{project_id}/scenes/{scene_id}")
+    loaded = client.get(f"/api/projects/{slug}/scenes/{scene_id}")
     assert loaded.status_code == 200
     assert loaded.json()["title"] == "API Scene"
     assert "Hello from the API" in loaded.json()["body_html"]
+
+    exported = client.get(f"/api/projects/{slug}/export")
+    assert exported.status_code == 200
+    assert exported.headers["content-type"].startswith("application/zip")
+
+
+def _patch_settings(settings: Settings, monkeypatch) -> None:
+    import app.api.config_routes as config_api
+    import app.api.projects as projects_api
+    import app.api.scenes as scenes_api
+    import app.fs.gitops as gitops_mod
+    import app.fs.import_export as import_mod
+    import app.fs.lock as lock_mod
+    import app.fs.paths as paths_mod
+    import app.fs.project as project_mod
+    import app.fs.scenes as scenes_mod
+    import app.fs.wal as wal_mod
+
+    def _get() -> Settings:
+        return settings
+
+    for mod in (
+        paths_mod,
+        project_mod,
+        lock_mod,
+        scenes_mod,
+        gitops_mod,
+        wal_mod,
+        import_mod,
+        projects_api,
+        scenes_api,
+        config_api,
+    ):
+        if hasattr(mod, "get_settings"):
+            monkeypatch.setattr(mod, "get_settings", _get)
+
+    monkeypatch.setattr("app.config.get_settings", _get)

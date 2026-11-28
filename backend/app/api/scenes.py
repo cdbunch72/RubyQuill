@@ -8,9 +8,10 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.auth import get_current_user
+from app.fs.paths import normalize_api_slug
 from app.fs.scenes import SceneService
 
-router = APIRouter(prefix="/api/projects/{project_id}/scenes", tags=["scenes"])
+router = APIRouter(prefix="/api/projects/{slug}/scenes", tags=["scenes"])
 
 
 class CheckpointBody(BaseModel):
@@ -25,11 +26,19 @@ class StepsBody(BaseModel):
     parent_checkpoint: Optional[str] = None
 
 
-@router.get("/{scene_id}")
-def get_scene(project_id: str, scene_id: str) -> dict[str, Any]:
-    user = get_current_user()
+def _slug_param(raw: str) -> str:
     try:
-        doc = SceneService().load(user["id"], project_id, scene_id)
+        return normalize_api_slug(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{scene_id}")
+def get_scene(slug: str, scene_id: str) -> dict[str, Any]:
+    user = get_current_user()
+    project_slug = _slug_param(slug)
+    try:
+        doc = SceneService().load(user["id"], project_slug, scene_id)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {
@@ -47,15 +56,16 @@ def get_scene(project_id: str, scene_id: str) -> dict[str, Any]:
 
 @router.post("/{scene_id}/checkpoint")
 def checkpoint_scene(
-    project_id: str,
+    slug: str,
     scene_id: str,
     body: CheckpointBody,
 ) -> dict[str, Any]:
     user = get_current_user()
+    project_slug = _slug_param(slug)
     try:
         result = SceneService().checkpoint(
             user["id"],
-            project_id,
+            project_slug,
             scene_id,
             body_html=body.body_html,
             title=body.title,
@@ -69,15 +79,16 @@ def checkpoint_scene(
 
 @router.post("/{scene_id}/wal/steps")
 def append_wal_steps(
-    project_id: str,
+    slug: str,
     scene_id: str,
     body: StepsBody,
 ) -> dict[str, Any]:
     user = get_current_user()
+    project_slug = _slug_param(slug)
     try:
         entry = SceneService().append_steps(
             user["id"],
-            project_id,
+            project_slug,
             scene_id,
             steps=body.steps,
             parent_checkpoint=body.parent_checkpoint,

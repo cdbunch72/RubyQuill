@@ -20,12 +20,12 @@ class CommitResult:
 
 def auto_commit(
     user_id: str,
-    project_id: str,
+    project_slug: str,
     summary: str = "periodic save",
     settings: Settings | None = None,
 ) -> CommitResult:
     """Stage all changes and create an auto-checkpoint commit if dirty."""
-    root = resolve_project(user_id, project_id, settings or get_settings())
+    root = resolve_project(project_slug, settings or get_settings())
     return commit_project(root, summary=summary, author_user_id=user_id)
 
 

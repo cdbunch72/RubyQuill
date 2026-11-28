@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,8 +26,8 @@ class WalService:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
 
-    def wal_path(self, user_id: str, project_id: str, scene_id: str) -> Path:
-        root = resolve_project(user_id, project_id, self.settings)
+    def wal_path(self, project_slug: str, scene_id: str) -> Path:
+        root = resolve_project(project_slug, self.settings)
         wal_dir = root / "_wal"
         wal_dir.mkdir(parents=True, exist_ok=True)
         return wal_dir / f"{scene_id}.ndjson"
@@ -34,7 +35,7 @@ class WalService:
     def append_steps(
         self,
         user_id: str,
-        project_id: str,
+        project_slug: str,
         scene_id: str,
         steps: list[dict[str, Any]],
         parent_checkpoint: Optional[str] = None,
@@ -46,13 +47,13 @@ class WalService:
             "parent_checkpoint": parent_checkpoint,
             "steps": steps,
         }
-        self._append(user_id, project_id, scene_id, entry)
+        self._append(project_slug, scene_id, entry)
         return entry
 
     def append_checkpoint(
         self,
         user_id: str,
-        project_id: str,
+        project_slug: str,
         scene_id: str,
         checkpoint_id: Optional[str] = None,
     ) -> dict[str, Any]:
@@ -63,16 +64,11 @@ class WalService:
             "type": "checkpoint",
             "checkpoint_id": cid,
         }
-        self._append(user_id, project_id, scene_id, entry)
+        self._append(project_slug, scene_id, entry)
         return entry
 
-    def read_entries(
-        self,
-        user_id: str,
-        project_id: str,
-        scene_id: str,
-    ) -> list[dict[str, Any]]:
-        path = self.wal_path(user_id, project_id, scene_id)
+    def read_entries(self, project_slug: str, scene_id: str) -> list[dict[str, Any]]:
+        path = self.wal_path(project_slug, scene_id)
         if not path.is_file():
             return []
         entries: list[dict[str, Any]] = []
@@ -86,18 +82,16 @@ class WalService:
 
     def recovery_payload(
         self,
-        user_id: str,
-        project_id: str,
+        project_slug: str,
         scene_id: str,
         scene_checkpoint_id: Optional[str] = None,
     ) -> WalRecovery:
         """Return trailing steps after the last known checkpoint for crash recovery."""
-        entries = self.read_entries(user_id, project_id, scene_id)
+        entries = self.read_entries(project_slug, scene_id)
         last_cp: Optional[str] = scene_checkpoint_id
         pending: list[dict[str, Any]] = []
         pending_steps: list[dict[str, Any]] = []
 
-        # Find the index after the matching checkpoint (or last checkpoint in WAL).
         start_idx = 0
         if scene_checkpoint_id:
             for i, entry in enumerate(entries):
@@ -109,7 +103,6 @@ class WalService:
                     last_cp = scene_checkpoint_id
                     break
             else:
-                # Scene claims a checkpoint not in WAL — use last WAL checkpoint.
                 start_idx = 0
                 last_cp = None
 
@@ -138,19 +131,16 @@ class WalService:
 
     def _append(
         self,
-        user_id: str,
-        project_id: str,
+        project_slug: str,
         scene_id: str,
         entry: dict[str, Any],
     ) -> None:
-        path = self.wal_path(user_id, project_id, scene_id)
+        path = self.wal_path(project_slug, scene_id)
         line = json.dumps(entry, ensure_ascii=False, separators=(",", ":"))
         with open(path, "a", encoding="utf-8", newline="\n") as fh:
             fh.write(line + "\n")
             fh.flush()
             try:
-                import os
-
                 os.fsync(fh.fileno())
             except OSError:
                 pass

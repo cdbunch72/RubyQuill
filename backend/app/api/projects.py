@@ -1,18 +1,26 @@
-"""Project REST endpoints."""
+"""Project REST endpoints (slug-addressed)."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Optional
-
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from starlette.background import BackgroundTask
 
 from app.auth import get_current_user
 from app.fs.gitops import auto_commit
+from app.fs.import_export import (
+    ImportConflictError,
+    ImportValidationError,
+    export_project,
+    import_project,
+)
 from app.fs.lock import LockService
+from app.fs.paths import normalize_api_slug, resolve_project
 from app.fs.project import ProjectService
 from app.fs.tree import load_manuscript_tree, reorder_children
-from app.fs.paths import resolve_project
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -46,6 +54,13 @@ class CommitBody(BaseModel):
     summary: str = "manual checkpoint"
 
 
+def _slug_param(raw: str) -> str:
+    try:
+        return normalize_api_slug(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.get("")
 def list_projects() -> dict[str, Any]:
     user = get_current_user()
@@ -56,29 +71,90 @@ def list_projects() -> dict[str, Any]:
 @router.post("")
 def create_project(body: CreateProjectBody) -> dict[str, Any]:
     user = get_current_user()
-    project = ProjectService().create(user["id"], body.title)
+    try:
+        project = ProjectService().create(user["id"], body.title)
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"project": project}
 
 
-@router.get("/{project_id}")
-def get_project(project_id: str) -> dict[str, Any]:
-    user = get_current_user()
+@router.post("/import")
+async def import_rquill(
+    file: UploadFile = File(...),
+    confirm_overwrite: bool = Form(False),
+) -> dict[str, Any]:
+    import tempfile
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Empty upload")
+    with tempfile.NamedTemporaryFile(suffix=".rquill", delete=False) as tmp_fh:
+        tmp = Path(tmp_fh.name)
+        tmp_fh.write(raw)
     try:
-        project = ProjectService().get(user["id"], project_id)
-    except FileNotFoundError as exc:
+        result = import_project(tmp, confirm_overwrite=confirm_overwrite)
+    except ImportConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "warning": exc.warning,
+                "path": exc.path,
+                "title": exc.title,
+                "slug": exc.slug,
+                "confirm_overwrite_required": True,
+            },
+        ) from exc
+    except ImportValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {
+        "slug": result.slug,
+        "title": result.title,
+        "path": result.path,
+        "overwritten": result.overwritten,
+        "project": result.config,
+    }
+
+
+@router.get("/{slug}")
+def get_project(slug: str) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        project = ProjectService().get(project_slug)
+    except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"project": project}
 
 
-@router.post("/{project_id}/open")
-def open_project(project_id: str, body: OpenProjectBody) -> dict[str, Any]:
-    user = get_current_user()
+@router.get("/{slug}/export")
+def export_rquill(slug: str) -> FileResponse:
+    project_slug = _slug_param(slug)
     try:
-        resolve_project(user["id"], project_id)
+        path = export_project(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    result = LockService().open_project(user["id"], project_id, body.session_id)
-    tree = load_manuscript_tree(user["id"], project_id)
+    filename = f"{project_slug}.rquill"
+    return FileResponse(
+        path,
+        media_type="application/zip",
+        filename=filename,
+        background=BackgroundTask(lambda: path.unlink(missing_ok=True)),
+    )
+
+
+@router.post("/{slug}/open")
+def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
+    user = get_current_user()
+    project_slug = _slug_param(slug)
+    try:
+        resolve_project(project_slug)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    result = LockService().open_project(user["id"], project_slug, body.session_id)
+    tree = load_manuscript_tree(project_slug)
     return {
         "mode": result.mode,
         "owned_by_caller": result.owned_by_caller,
@@ -88,49 +164,50 @@ def open_project(project_id: str, body: OpenProjectBody) -> dict[str, Any]:
     }
 
 
-@router.post("/{project_id}/lock/force")
-def force_lock(project_id: str, body: ForceLockBody) -> dict[str, Any]:
+@router.post("/{slug}/lock/force")
+def force_lock(slug: str, body: ForceLockBody) -> dict[str, Any]:
     user = get_current_user()
-    result = LockService().force_acquire(user["id"], project_id, body.session_id)
+    project_slug = _slug_param(slug)
+    result = LockService().force_acquire(user["id"], project_slug, body.session_id)
     return {
         "lock": result.lock.to_dict(),
         "previous": result.previous.to_dict() if result.previous else None,
     }
 
 
-@router.post("/{project_id}/lock/heartbeat")
-def heartbeat(project_id: str, body: HeartbeatBody) -> dict[str, Any]:
-    user = get_current_user()
+@router.post("/{slug}/lock/heartbeat")
+def heartbeat(slug: str, body: HeartbeatBody) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
     try:
-        lock = LockService().heartbeat(user["id"], project_id, body.session_id)
+        lock = LockService().heartbeat(project_slug, body.session_id)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     return {"lock": lock.to_dict()}
 
 
-@router.post("/{project_id}/lock/release")
-def release_lock(project_id: str, body: ReleaseLockBody) -> dict[str, Any]:
-    user = get_current_user()
-    ok = LockService().release(user["id"], project_id, body.session_id)
+@router.post("/{slug}/lock/release")
+def release_lock(slug: str, body: ReleaseLockBody) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    ok = LockService().release(project_slug, body.session_id)
     if not ok:
         raise HTTPException(status_code=403, detail="Session does not hold the lock")
     return {"released": True}
 
 
-@router.get("/{project_id}/tree")
-def get_tree(project_id: str) -> dict[str, Any]:
-    user = get_current_user()
+@router.get("/{slug}/tree")
+def get_tree(slug: str) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
     try:
-        tree = load_manuscript_tree(user["id"], project_id)
+        tree = load_manuscript_tree(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return tree.to_dict()
 
 
-@router.put("/{project_id}/tree/reorder")
-def reorder(project_id: str, body: ReorderBody) -> dict[str, Any]:
-    user = get_current_user()
-    root = resolve_project(user["id"], project_id)
+@router.put("/{slug}/tree/reorder")
+def reorder(slug: str, body: ReorderBody) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    root = resolve_project(project_slug)
     folder = (root / body.folder_relpath).resolve()
     if not str(folder).startswith(str(root.resolve())):
         raise HTTPException(status_code=400, detail="Invalid folder path")
@@ -141,11 +218,12 @@ def reorder(project_id: str, body: ReorderBody) -> dict[str, Any]:
     return {"folder": meta}
 
 
-@router.post("/{project_id}/git/commit")
-def git_commit(project_id: str, body: CommitBody) -> dict[str, Any]:
+@router.post("/{slug}/git/commit")
+def git_commit(slug: str, body: CommitBody) -> dict[str, Any]:
     user = get_current_user()
+    project_slug = _slug_param(slug)
     try:
-        result = auto_commit(user["id"], project_id, summary=body.summary)
+        result = auto_commit(user["id"], project_slug, summary=body.summary)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {
