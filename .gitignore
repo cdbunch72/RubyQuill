@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# RubyQuill runtime workspaces (per-user project data)
+workspaces/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.rquill
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/

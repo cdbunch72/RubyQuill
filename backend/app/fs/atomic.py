@@ -1,0 +1,85 @@
+"""Atomic file writes via temp + fsync + POSIX rename."""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+
+_BLOCK_TAGS = ("p", "blockquote", "hr", "aside", "h1", "h2", "h3", "h4", "ul", "ol", "li")
+
+
+def atomic_write_text(path: Path, content: str, encoding: str = "utf-8") -> None:
+    """Write *content* to *path* atomically.
+
+    Writes to ``path.tmp``, fsyncs, then renames over *path*.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    # Prefer sibling temp next to target: <name>.html.tmp per SPEC
+    tmp = Path(str(path) + ".tmp")
+
+    with open(tmp, "w", encoding=encoding, newline="\n") as fh:
+        fh.write(content)
+        if not content.endswith("\n"):
+            fh.write("\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+
+    os.replace(tmp, path)
+
+    # Best-effort directory fsync so the rename itself is durable.
+    try:
+        dir_fd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
+
+
+def pretty_print_scene_html(
+    scene_id: str,
+    title: str,
+    meta_filename: str,
+    body_html: str,
+) -> str:
+    """Serialize a scene as pretty, one-block-per-line HTML with RQ header."""
+    header = (
+        f'<!-- rq:scene id="{scene_id}" title="{_escape_attr(title)}" '
+        f'meta="{meta_filename}" -->'
+    )
+    body = _normalize_block_lines(body_html.strip())
+    if body:
+        return f"{header}\n{body}\n"
+    return f"{header}\n"
+
+
+def _escape_attr(value: str) -> str:
+    return (
+        value.replace("&", "&amp;")
+        .replace('"', "&quot;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
+def _normalize_block_lines(html: str) -> str:
+    """Ensure top-level block elements sit on their own lines for clean diffs."""
+    if not html:
+        return ""
+
+    # Collapse runs of whitespace between tags, then put each block on its line.
+    compacted = re.sub(r">\s+<", "><", html.strip())
+    tag_alt = "|".join(_BLOCK_TAGS)
+    # Insert newlines before opening block tags (except at start) and after closing.
+    compacted = re.sub(rf"(?<!^)(<(?:{tag_alt})\b)", r"\n\1", compacted, flags=re.I)
+    compacted = re.sub(rf"(</(?:{tag_alt})>)(?!$)", r"\1\n", compacted, flags=re.I)
+    # Self-closing / void hr
+    compacted = re.sub(r"(<hr\b[^>]*/?>)(?!$)", r"\1\n", compacted, flags=re.I)
+
+    lines = [ln.strip() for ln in compacted.splitlines() if ln.strip()]
+    return "\n".join(lines)

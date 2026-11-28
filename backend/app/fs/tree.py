@@ -1,0 +1,189 @@
+"""Load and mutate the manuscript binder tree via `_folder.json` files."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal, Optional
+
+from app.fs.atomic import atomic_write_text
+from app.fs.paths import resolve_project
+
+
+FolderType = Literal["manuscript", "section", "chapter", "trash"]
+
+
+@dataclass
+class SceneNode:
+    id: str
+    title: str
+    status: str
+    path: str
+    meta_path: str
+
+
+@dataclass
+class FolderNode:
+    id: str
+    type: FolderType
+    title: str
+    path: str
+    meta: dict[str, Any] = field(default_factory=dict)
+    children: list[FolderNode | SceneNode] = field(default_factory=list)
+
+
+@dataclass
+class ManuscriptTree:
+    project_id: str
+    root: FolderNode
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "project_id": self.project_id,
+            "tree": _node_to_dict(self.root),
+        }
+
+
+def load_manuscript_tree(user_id: str, project_id: str) -> ManuscriptTree:
+    root_path = resolve_project(user_id, project_id)
+    manuscript = root_path / "manuscript"
+    root_meta = _read_folder(manuscript / "_folder.json")
+    root = FolderNode(
+        id=root_meta.get("id", "manuscript-root"),
+        type="manuscript",
+        title=root_meta.get("title", "Manuscript"),
+        path=str(manuscript),
+        meta=root_meta,
+        children=_load_sections(manuscript, root_meta.get("order", [])),
+    )
+    return ManuscriptTree(project_id=project_id, root=root)
+
+
+def write_folder_meta(folder_dir: Path, meta: dict[str, Any]) -> None:
+    path = folder_dir / "_folder.json"
+    atomic_write_text(path, json.dumps(meta, indent=2, ensure_ascii=False) + "\n")
+
+
+def reorder_children(folder_dir: Path, order: list[str]) -> dict[str, Any]:
+    meta = _read_folder(folder_dir / "_folder.json")
+    existing = set(meta.get("order", []))
+    if set(order) != existing:
+        raise ValueError("order must be a permutation of existing children")
+    meta["order"] = order
+    write_folder_meta(folder_dir, meta)
+    return meta
+
+
+def _load_sections(manuscript: Path, order: list[str]) -> list[FolderNode]:
+    nodes: list[FolderNode] = []
+    for section_id in order:
+        section_dir = manuscript / section_id
+        if not section_dir.is_dir():
+            continue
+        meta = _read_folder(section_dir / "_folder.json")
+        nodes.append(
+            FolderNode(
+                id=section_id,
+                type="section",
+                title=meta.get("title", section_id),
+                path=str(section_dir),
+                meta=meta,
+                children=_load_chapters(section_dir, meta.get("order", [])),
+            )
+        )
+    return nodes
+
+
+def _load_chapters(section_dir: Path, order: list[str]) -> list[FolderNode]:
+    nodes: list[FolderNode] = []
+    for chapter_id in order:
+        chapter_dir = section_dir / chapter_id
+        if not chapter_dir.is_dir():
+            continue
+        meta = _read_folder(chapter_dir / "_folder.json")
+        nodes.append(
+            FolderNode(
+                id=chapter_id,
+                type="chapter",
+                title=meta.get("title", chapter_id),
+                path=str(chapter_dir),
+                meta=meta,
+                children=_load_scenes(chapter_dir, meta.get("order", [])),
+            )
+        )
+    return nodes
+
+
+def _load_scenes(chapter_dir: Path, order: list[str]) -> list[SceneNode]:
+    nodes: list[SceneNode] = []
+    for scene_id in order:
+        html_path = chapter_dir / f"{scene_id}.html"
+        meta_path = chapter_dir / f"{scene_id}.json"
+        if not html_path.is_file():
+            continue
+        title = scene_id
+        status = "draft"
+        if meta_path.is_file():
+            with open(meta_path, encoding="utf-8") as fh:
+                meta = json.load(fh)
+            title = meta.get("title", title)
+            status = meta.get("status", status)
+        nodes.append(
+            SceneNode(
+                id=scene_id,
+                title=title,
+                status=status,
+                path=str(html_path),
+                meta_path=str(meta_path),
+            )
+        )
+    return nodes
+
+
+def _read_folder(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing folder metadata: {path}")
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if "order" not in data:
+        data["order"] = []
+    return data
+
+
+def _node_to_dict(node: FolderNode | SceneNode) -> dict[str, Any]:
+    if isinstance(node, SceneNode):
+        return {
+            "id": node.id,
+            "type": "scene",
+            "title": node.title,
+            "status": node.status,
+            "path": node.path,
+            "meta_path": node.meta_path,
+        }
+    return {
+        "id": node.id,
+        "type": node.type,
+        "title": node.title,
+        "path": node.path,
+        "meta": node.meta,
+        "children": [_node_to_dict(c) for c in node.children],
+    }
+
+
+def find_scene_paths(user_id: str, project_id: str, scene_id: str) -> Optional[tuple[Path, Path]]:
+    """Locate a scene's .html and .json paths by walking the manuscript tree."""
+    tree = load_manuscript_tree(user_id, project_id)
+
+    def walk(node: FolderNode | SceneNode) -> Optional[tuple[Path, Path]]:
+        if isinstance(node, SceneNode):
+            if node.id == scene_id:
+                return Path(node.path), Path(node.meta_path)
+            return None
+        for child in node.children:
+            found = walk(child)
+            if found:
+                return found
+        return None
+
+    return walk(tree.root)
