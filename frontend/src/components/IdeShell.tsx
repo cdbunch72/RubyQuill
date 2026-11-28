@@ -1,0 +1,451 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  startTransition,
+} from "react";
+import {
+  Panel,
+  PanelGroup,
+  PanelResizeHandle,
+  type ImperativePanelHandle,
+} from "react-resizable-panels";
+import { PanelRightClose, PanelRightOpen, Save } from "lucide-react";
+import { api, connectProjectSocket } from "@/api/client";
+import type {
+  LockInfo,
+  OpenProjectResult,
+  SceneDocument,
+  SceneMeta,
+  TreeNode,
+} from "@/api/types";
+import { Binder } from "@/components/Binder/Binder";
+import { SceneEditor } from "@/components/Editor/SceneEditor";
+import { Inspector } from "@/components/Inspector/Inspector";
+import { StatusBar } from "@/components/StatusBar/StatusBar";
+import { Button } from "@/components/ui/button";
+import { computeMetrics, type TextMetrics } from "@/lib/metrics";
+import { cn } from "@/lib/utils";
+
+const LAYOUT_KEY = "rq.ide.layout";
+const COLLAPSE_KEY = "rq.ide.inspectorCollapsed";
+
+type Props = {
+  slug: string;
+  title: string;
+  openResult: OpenProjectResult;
+  onClose: () => void;
+  onForceAcquire: () => Promise<void>;
+};
+
+function findFirstScene(node: TreeNode): string | null {
+  if (node.type === "scene") return node.id;
+  for (const child of node.children ?? []) {
+    const found = findFirstScene(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+function updateSceneTitle(node: TreeNode, sceneId: string, title: string): TreeNode {
+  if (node.type === "scene" && node.id === sceneId) {
+    return { ...node, title };
+  }
+  return {
+    ...node,
+    children: (node.children ?? []).map((c) =>
+      updateSceneTitle(c, sceneId, title)
+    ),
+  };
+}
+
+export function IdeShell({
+  slug,
+  title,
+  openResult,
+  onClose,
+  onForceAcquire,
+}: Props) {
+  const [tree, setTree] = useState(openResult.tree.tree);
+  const [lock] = useState<LockInfo>(openResult.lock);
+  const [mode] = useState(openResult.mode);
+  const [sceneId, setSceneId] = useState<string | null>(() =>
+    findFirstScene(openResult.tree.tree)
+  );
+  const [scene, setScene] = useState<SceneDocument | null>(null);
+  const [html, setHtml] = useState("<p></p>");
+  const [metrics, setMetrics] = useState<TextMetrics>({
+    words: 0,
+    characters: 0,
+    pages: 0,
+    tokens: 0,
+  });
+  const [baselineWords, setBaselineWords] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(COLLAPSE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const inspectorRef = useRef<ImperativePanelHandle>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const checkpointIdRef = useRef<string | null>(null);
+  const dirtyRef = useRef(false);
+  const htmlRef = useRef(html);
+  const sceneIdRef = useRef(sceneId);
+
+  const readOnly = mode !== "read_write";
+
+  useEffect(() => {
+    htmlRef.current = html;
+  }, [html]);
+  useEffect(() => {
+    sceneIdRef.current = sceneId;
+  }, [sceneId]);
+
+  // WebSocket heartbeat + WAL channel
+  useEffect(() => {
+    const ws = connectProjectSocket(slug, {
+      onOpen: () => {
+        ws.send(
+          JSON.stringify({ type: "hello", session_id: lock.session_id })
+        );
+      },
+    });
+    wsRef.current = ws;
+    const hb = window.setInterval(() => {
+      if (ws.readyState === WebSocket.OPEN && mode === "read_write") {
+        ws.send(
+          JSON.stringify({ type: "heartbeat", session_id: lock.session_id })
+        );
+      }
+    }, 10_000);
+    return () => {
+      window.clearInterval(hb);
+      ws.close();
+      wsRef.current = null;
+    };
+  }, [slug, lock.session_id, mode]);
+
+  const loadScene = useCallback(
+    async (id: string) => {
+      const doc = await api.getScene(slug, id);
+      setScene(doc);
+      setHtml(doc.body_html || "<p></p>");
+      checkpointIdRef.current = doc.last_checkpoint_id ?? null;
+      dirtyRef.current = false;
+      const m = computeMetrics(doc.body_html || "");
+      setMetrics(m);
+      setBaselineWords(m.words);
+      // recovery_steps: apply in a later polish; M2 loads HTML ground truth
+    },
+    [slug]
+  );
+
+  useEffect(() => {
+    if (!sceneId) return;
+    void loadScene(sceneId).catch(console.error);
+  }, [sceneId, loadScene]);
+
+  const checkpoint = useCallback(
+    async (opts?: { gitCommit?: boolean }) => {
+      const id = sceneIdRef.current;
+      if (!id || readOnly) return;
+      setSaving(true);
+      try {
+        const result = (await api.checkpoint(slug, id, {
+          body_html: htmlRef.current,
+          title: scene?.meta.title,
+          git_commit: Boolean(opts?.gitCommit),
+          summary: opts?.gitCommit ? "manual save" : "auto checkpoint",
+        })) as { checkpoint_id?: string };
+        if (result.checkpoint_id) {
+          checkpointIdRef.current = result.checkpoint_id;
+        }
+        dirtyRef.current = false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [slug, readOnly, scene?.meta.title]
+  );
+
+  // 30s auto-checkpoint when dirty
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (dirtyRef.current && !readOnly) {
+        void checkpoint();
+      }
+    }, 30_000);
+    return () => window.clearInterval(t);
+  }, [checkpoint, readOnly]);
+
+  const selectScene = useCallback(
+    async (id: string) => {
+      if (id === sceneIdRef.current) return;
+      if (dirtyRef.current && !readOnly) {
+        await checkpoint();
+      }
+      setSceneId(id);
+    },
+    [checkpoint, readOnly]
+  );
+
+  const onHtmlChange = useCallback((next: string) => {
+    dirtyRef.current = true;
+    setHtml(next);
+    startTransition(() => {
+      setMetrics(computeMetrics(next));
+    });
+  }, []);
+
+  const onSteps = useCallback(
+    (steps: unknown[]) => {
+      if (readOnly || !sceneIdRef.current) return;
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            type: "wal_steps",
+            scene_id: sceneIdRef.current,
+            steps,
+            parent_checkpoint: checkpointIdRef.current,
+          })
+        );
+      } else {
+        void api.appendWalSteps(
+          slug,
+          sceneIdRef.current,
+          steps,
+          checkpointIdRef.current
+        );
+      }
+    },
+    [readOnly, slug]
+  );
+
+  const onReorder = useCallback(
+    async (folderRelpath: string, order: string[]) => {
+      await api.reorder(slug, folderRelpath, order);
+      // Optimistically reorder local tree by reloading open tree would be heavier;
+      // mutate children order in place.
+      setTree((prev) => reorderInTree(prev, order));
+    },
+    [slug]
+  );
+
+  const onSaveMeta = useCallback(
+    async (patch: Partial<SceneMeta>) => {
+      if (!sceneId) return;
+      const res = await api.patchSceneMeta(slug, sceneId, patch);
+      setScene((prev) =>
+        prev ? { ...prev, meta: res.meta, title: res.meta.title } : prev
+      );
+      if (patch.title) {
+        setTree((prev) => updateSceneTitle(prev, sceneId, String(patch.title)));
+      }
+    },
+    [slug, sceneId]
+  );
+
+  const toggleInspector = useCallback(() => {
+    const panel = inspectorRef.current;
+    if (!panel) return;
+    if (panel.isCollapsed()) {
+      panel.expand();
+      setInspectorCollapsed(false);
+      try {
+        localStorage.setItem(COLLAPSE_KEY, "0");
+      } catch {
+        /* ignore */
+      }
+    } else {
+      panel.collapse();
+      setInspectorCollapsed(true);
+      try {
+        localStorage.setItem(COLLAPSE_KEY, "1");
+      } catch {
+        /* ignore */
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+        e.preventDefault();
+        toggleInspector();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleInspector]);
+
+  useEffect(() => {
+    const panel = inspectorRef.current;
+    if (!panel) return;
+    if (inspectorCollapsed && !panel.isCollapsed()) {
+      panel.collapse();
+    }
+  }, [inspectorCollapsed]);
+
+  const sessionDelta = metrics.words - baselineWords;
+
+  const defaultLayout = useMemo(() => {
+    try {
+      const raw = localStorage.getItem(LAYOUT_KEY);
+      if (raw) return JSON.parse(raw) as number[];
+    } catch {
+      /* ignore */
+    }
+    return [22, 50, 28];
+  }, []);
+
+  return (
+    <div className="flex h-screen flex-col bg-ink-100 text-ink-900">
+      <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-ink-200 bg-paper px-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="font-display text-lg font-semibold tracking-tight text-ink-900"
+          >
+            RubyQuill
+          </button>
+          <span className="truncate text-sm text-ink-500">{title}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {mode === "read_only" && (
+            <Button size="sm" variant="danger" onClick={() => void onForceAcquire()}>
+              Force Acquire Lock
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={readOnly || saving}
+            onClick={() => void checkpoint({ gitCommit: true })}
+          >
+            <Save className="h-3.5 w-3.5" />
+            Save
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            title={inspectorCollapsed ? "Show inspector" : "Hide inspector"}
+            onClick={toggleInspector}
+          >
+            {inspectorCollapsed ? (
+              <PanelRightOpen className="h-4 w-4" />
+            ) : (
+              <PanelRightClose className="h-4 w-4" />
+            )}
+          </Button>
+        </div>
+      </header>
+
+      {mode === "read_only" && (
+        <div className="bg-quill-600/10 px-3 py-1.5 text-center text-xs text-quill-600">
+          Another session holds the lock. Editing is disabled until you force
+          acquire.
+        </div>
+      )}
+
+      <PanelGroup
+        direction="horizontal"
+        className="min-h-0 flex-1"
+        autoSaveId="rq-ide-panels"
+        onLayout={(sizes) => {
+          try {
+            localStorage.setItem(LAYOUT_KEY, JSON.stringify(sizes));
+          } catch {
+            /* ignore */
+          }
+        }}
+      >
+        <Panel defaultSize={defaultLayout[0] ?? 22} minSize={14} order={1}>
+          <Binder
+            tree={tree}
+            selectedSceneId={sceneId}
+            onSelectScene={(id) => void selectScene(id)}
+            onReorder={onReorder}
+          />
+        </Panel>
+        <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />
+        <Panel defaultSize={defaultLayout[1] ?? 50} minSize={30} order={2}>
+          <div className={cn("h-full", readOnly && "opacity-90")}>
+            <SceneEditor
+              key={sceneId ?? "none"}
+              html={html}
+              editable={!readOnly}
+              onHtmlChange={onHtmlChange}
+              onSteps={onSteps}
+              onSave={(opts) => void checkpoint(opts)}
+            />
+          </div>
+        </Panel>
+        <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />
+        <Panel
+          ref={inspectorRef}
+          defaultSize={defaultLayout[2] ?? 28}
+          minSize={16}
+          collapsible
+          collapsedSize={0}
+          order={3}
+          onCollapse={() => {
+            setInspectorCollapsed(true);
+            try {
+              localStorage.setItem(COLLAPSE_KEY, "1");
+            } catch {
+              /* ignore */
+            }
+          }}
+          onExpand={() => {
+            setInspectorCollapsed(false);
+            try {
+              localStorage.setItem(COLLAPSE_KEY, "0");
+            } catch {
+              /* ignore */
+            }
+          }}
+        >
+          <Inspector
+            meta={scene?.meta ?? null}
+            readOnly={readOnly}
+            onSaveMeta={onSaveMeta}
+          />
+        </Panel>
+      </PanelGroup>
+
+      <StatusBar
+        metrics={metrics}
+        sessionDelta={sessionDelta}
+        sceneTitle={scene?.title ?? null}
+        readOnly={readOnly}
+        saving={saving}
+      />
+    </div>
+  );
+}
+
+function reorderInTree(root: TreeNode, order: string[]): TreeNode {
+  const apply = (node: TreeNode): TreeNode => {
+    const kids = node.children ?? [];
+    const ids = new Set(kids.map((k) => k.id));
+    const isThisLevel =
+      order.length === kids.length && order.every((id) => ids.has(id));
+    if (isThisLevel) {
+      const map = new Map(kids.map((k) => [k.id, k]));
+      return {
+        ...node,
+        children: order.map((id) => map.get(id)!).filter(Boolean),
+      };
+    }
+    return { ...node, children: kids.map(apply) };
+  };
+  return apply(root);
+}

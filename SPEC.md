@@ -212,6 +212,6 @@ Single-pass background counter stripping HTML tags, comments, and annotations, u
 
 ## 9. Implementation Milestones for Cursor
 * **Milestone 1:** Project scaffolding, filesystem engine, UUIDv7 generator, `_folder.json` tree loader, `.rq.lock` session lock, and atomic checkpoint + `.ndjson` WAL saver + Git auto-commit.
-* **Milestone 2:** 3-Pane React UI (`Binder` | `TipTap Editor` | `Story Bible Inspector`), drag-and-drop binder reordering, live word/page/token counters, and custom nodes (Scene Breaks, Footnotes, Inline Comments).
+* **Milestone 2:** 3-Pane React UI (`Binder` | `TipTap Editor` | collapsible `Story Bible Inspector`), default editor width ~50% of horizontal space (grows when inspector collapses), drag-and-drop binder reordering, live word/page/token counters, and custom nodes (Scene Breaks, Footnotes, Inline Comments).
 * **Milestone 3:** Story Bible CRUD (Characters, Locations, Lore), TipTap keyword highlighting + HoverCards, BFS indirect reference graph calculator, and Hunspell backend spellcheck with custom project dictionary.
 * **Milestone 4:** Jinja2/Liquid template pass, auto-glossary generator, front/backmatter variation selector, Pandoc `.docx`/`.odt`/`.epub` compiler, and polished `.rquill` backup/restore UX.

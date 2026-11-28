@@ -26,6 +26,14 @@ class StepsBody(BaseModel):
     parent_checkpoint: Optional[str] = None
 
 
+class MetaBody(BaseModel):
+    title: Optional[str] = None
+    status: Optional[str] = None
+    pov: Optional[str] = None
+    setting: Optional[str] = None
+    notes: Optional[str] = None
+
+
 def _slug_param(raw: str) -> str:
     try:
         return normalize_api_slug(raw)
@@ -96,3 +104,20 @@ def append_wal_steps(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"entry": entry}
+
+
+@router.patch("/{scene_id}/meta")
+def patch_scene_meta(
+    slug: str,
+    scene_id: str,
+    body: MetaBody,
+) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    patch = body.model_dump(exclude_unset=True)
+    if not patch:
+        raise HTTPException(status_code=400, detail="No metadata fields provided")
+    try:
+        meta = SceneService().update_meta(project_slug, scene_id, patch)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"meta": meta}

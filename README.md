@@ -2,7 +2,7 @@
 
 Local filesystem-first story IDE for drafting, worldbuilding, and manuscript export.
 
-See [`SPEC.md`](./SPEC.md) for the full architecture. This repo is at **Milestone 1**: backend filesystem engine (UUIDv7, binder tree, session lock, WAL, atomic checkpoints, Git auto-commit, XDG config, `.rquill` backup/restore) plus a Vite/React shell.
+See [`SPEC.md`](./SPEC.md) for the full architecture. This repo includes **Milestone 1** (filesystem engine, XDG config, WAL, backup/restore) and **Milestone 2** (3-pane IDE: Binder | TipTap | collapsible Inspector, DnD reorder, metrics, custom nodes).
 
 ## Stack
 
@@ -28,6 +28,8 @@ API docs: http://127.0.0.1:8000/docs
 
 ### Frontend
 
+Requires Node 18+ (Node 20/22/26 recommended).
+
 ```bash
 cd frontend
 npm install
@@ -35,6 +37,8 @@ npm run dev
 ```
 
 App: http://127.0.0.1:5173 (proxies `/api` and `/ws` to the backend)
+
+IDE layout: Binder (~22%) | Editor (~50%) | Story Bible Inspector (~28%, collapsible via toolbar or `Ctrl+\`).
 
 ### Tests
 
@@ -59,6 +63,7 @@ pytest -q
 | GET | `/api/projects/{slug}/scenes/{scene_id}` | Load scene + WAL recovery steps |
 | POST | `/api/projects/{slug}/scenes/{scene_id}/wal/steps` | Append ProseMirror steps |
 | POST | `/api/projects/{slug}/scenes/{scene_id}/checkpoint` | Atomic HTML checkpoint |
+| PATCH | `/api/projects/{slug}/scenes/{scene_id}/meta` | Update scene sidecar metadata |
 | WS | `/ws/projects/{slug}` | Heartbeat + WAL + checkpoint streaming |
 
 Publisher: [Gemstone Software](https://gemstone.software) · Site: [rubyquill.org](https://rubyquill.org)

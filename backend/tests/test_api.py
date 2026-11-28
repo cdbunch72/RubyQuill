@@ -84,6 +84,14 @@ def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
     assert loaded.json()["title"] == "API Scene"
     assert "Hello from the API" in loaded.json()["body_html"]
 
+    meta = client.patch(
+        f"/api/projects/{slug}/scenes/{scene_id}/meta",
+        json={"status": "revised", "pov": "Vaelen", "notes": "tighten ending"},
+    )
+    assert meta.status_code == 200
+    assert meta.json()["meta"]["status"] == "revised"
+    assert meta.json()["meta"]["pov"] == "Vaelen"
+
     backed_up = client.get(f"/api/projects/{slug}/backup")
     assert backed_up.status_code == 200
     assert backed_up.headers["content-type"].startswith("application/zip")

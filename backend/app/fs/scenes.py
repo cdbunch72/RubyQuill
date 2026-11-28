@@ -152,6 +152,43 @@ class SceneService:
             parent_checkpoint=parent_checkpoint,
         )
 
+    def update_meta(
+        self,
+        project_slug: str,
+        scene_id: str,
+        patch: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Atomically update scene sidecar JSON fields (not HTML body)."""
+        paths = find_scene_paths(project_slug, scene_id)
+        if paths is None:
+            raise FileNotFoundError(f"Scene not found: {scene_id}")
+        _html_path, meta_path = paths
+        meta = _read_json(meta_path)
+        allowed = {"title", "status", "pov", "setting", "notes"}
+        for key, value in patch.items():
+            if key in allowed:
+                meta[key] = value
+        meta["updated_at"] = _now_iso()
+        atomic_write_text(
+            meta_path,
+            json.dumps(meta, indent=2, ensure_ascii=False) + "\n",
+        )
+
+        # Keep HTML comment header title in sync when title changes.
+        if "title" in patch and _html_path.is_file():
+            raw = _html_path.read_text(encoding="utf-8")
+            _old_title, body = _split_scene(raw, scene_id)
+            formatted = pretty_print_scene_html(
+                scene_id=scene_id,
+                title=str(meta.get("title", scene_id)),
+                meta_filename=meta_path.name,
+                body_html=body,
+            )
+            atomic_write_text(_html_path, formatted)
+
+        return meta
+
+
 
 def _split_scene(raw: str, scene_id: str) -> tuple[str, str]:
     match = _HEADER_RE.search(raw)
