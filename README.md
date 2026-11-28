@@ -14,38 +14,26 @@ See [`SPEC.md`](./SPEC.md) for the full architecture. This repo includes **Miles
 
 ## Quick start
 
-### Backend
+Full prerequisites, config, first session, and troubleshooting: **[`INSTALL.md`](./INSTALL.md)**.
 
 ```bash
+# Backend (terminal 1)
 cd backend
-python3.12 -m venv .venv
-source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --app-dir .
-```
 
-API docs: http://127.0.0.1:8000/docs
-
-### Frontend
-
-Requires Node 18+ (Node 20/22/26 recommended).
-
-```bash
+# Frontend (terminal 2) — Node 18+
 cd frontend
-npm install
-npm run dev
+npm install && npm run dev
 ```
 
-App: http://127.0.0.1:5173 (proxies `/api` and `/ws` to the backend)
-
-IDE layout: Binder (~22%) | Editor (~50%) | Story Bible Inspector (~28%, collapsible via toolbar or `Ctrl+\`).
-
-### Tests
+- App: http://127.0.0.1:5173 (proxies `/api` and `/ws` to the backend)
+- API docs: http://127.0.0.1:8000/docs
+- IDE layout: Binder (~22%) | Editor (~50%) | Story Bible Inspector (~28%, collapsible via toolbar or `Ctrl+\`)
 
 ```bash
-cd backend
-source .venv/bin/activate
-pytest -q
+cd backend && source .venv/bin/activate && pytest -q
 ```
 
 ## Milestone 1 API surface
