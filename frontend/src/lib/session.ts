@@ -33,7 +33,25 @@ export async function ensureAppSession(): Promise<AppSession> {
     headers: { "Content-Type": "application/json" },
   });
   if (!res.ok) {
-    throw new Error(`Session bootstrap failed: ${res.status}`);
+    let detail = "";
+    try {
+      const body = await res.json();
+      detail =
+        typeof body.detail === "string"
+          ? body.detail
+          : JSON.stringify(body.detail ?? body);
+    } catch {
+      try {
+        detail = (await res.text()).slice(0, 300);
+      } catch {
+        /* ignore */
+      }
+    }
+    throw new Error(
+      detail
+        ? `Session bootstrap failed: ${res.status} — ${detail}`
+        : `Session bootstrap failed: ${res.status}`
+    );
   }
   const body = (await res.json()) as { session: AppSession };
   const tabId = getTabId();

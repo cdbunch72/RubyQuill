@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import tempfile
 from pathlib import Path
 
 
@@ -13,22 +14,33 @@ _BLOCK_TAGS = ("p", "blockquote", "hr", "aside", "h1", "h2", "h3", "h4", "ul", "
 def atomic_write_text(path: Path, content: str, encoding: str = "utf-8") -> None:
     """Write *content* to *path* atomically.
 
-    Writes to ``path.tmp``, fsyncs, then renames over *path*.
+    Writes to a unique sibling temp (``.<name>.*.tmp``), fsyncs, then
+    ``os.replace`` onto *path*. Unique temps avoid races when two writers
+    target the same path concurrently (e.g. React Strict Mode double-fetch).
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    # Prefer sibling temp next to target: <name>.html.tmp per SPEC
-    tmp = Path(str(path) + ".tmp")
 
-    with open(tmp, "w", encoding=encoding, newline="\n") as fh:
-        fh.write(content)
-        if not content.endswith("\n"):
-            fh.write("\n")
-        fh.flush()
-        os.fsync(fh.fileno())
-
-    os.replace(tmp, path)
+    fd, tmp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        dir=str(path.parent),
+    )
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding=encoding, newline="\n") as fh:
+            fh.write(content)
+            if not content.endswith("\n"):
+                fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
     # Best-effort directory fsync so the rename itself is durable.
     try:

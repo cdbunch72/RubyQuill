@@ -17,15 +17,22 @@ export default function App() {
   const [bootError, setBootError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     void ensureAppSession()
       .then(() => {
+        if (cancelled) return;
         getTabId();
+        setBootError(null);
         setBooting(false);
       })
       .catch((e: Error) => {
+        if (cancelled) return;
         setBootError(e.message);
         setBooting(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const forceAcquire = useCallback(async () => {
@@ -66,9 +73,37 @@ export default function App() {
   if (bootError) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ink-100 px-6">
-        <p className="rounded-md bg-quill-600/10 px-3 py-2 text-sm text-quill-600">
-          {bootError}
-        </p>
+        <div className="w-full max-w-md space-y-3 rounded-lg border border-ink-200 bg-paper p-4">
+          <p className="text-sm font-medium text-ink-900">
+            Could not start a session
+          </p>
+          <p className="text-sm text-quill-600">{bootError}</p>
+          <p className="text-xs text-ink-500">
+            Try again. If it keeps failing, clear cookies for this site
+            (or remove the <code className="text-ink-700">rq_session</code>{" "}
+            cookie) and reload.
+          </p>
+          <button
+            type="button"
+            className="rounded-md bg-ink-900 px-3 py-1.5 text-sm text-paper"
+            onClick={() => {
+              setBootError(null);
+              setBooting(true);
+              void ensureAppSession()
+                .then(() => {
+                  getTabId();
+                  setBootError(null);
+                  setBooting(false);
+                })
+                .catch((e: Error) => {
+                  setBootError(e.message);
+                  setBooting(false);
+                });
+            }}
+          >
+            Retry
+          </button>
+        </div>
       </div>
     );
   }
