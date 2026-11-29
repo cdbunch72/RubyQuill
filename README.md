@@ -8,7 +8,7 @@ See [`SPEC.md`](./SPEC.md) for the full architecture. This repo includes **Miles
 
 - **Backend:** Python **3.12+** / FastAPI / WebSockets  
   (stdlib `uuid.uuid7()` arrives in 3.13 — a thin `app.uuid7` helper is used until then)
-- **Frontend:** React + TypeScript + Vite + Tailwind (editor UI in Milestone 2)
+- **Frontend:** React 18 + TypeScript + Vite 8 + TipTap 3 + Tailwind (editor UI in Milestone 2)
 - **Storage:** Flat HTML + JSON under a configurable `projects_dir` (default `$XDG_DATA_HOME/RubyQuill`)
 - **App config:** `$XDG_CONFIG_HOME/RubyQuill/config.toml`
 
@@ -23,7 +23,7 @@ python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --app-dir .
 
-# Frontend (terminal 2) — Node 20+
+# Frontend (terminal 2) — Node 20.19+ or 22.12+
 cd frontend
 npm install && npm run dev
 ```

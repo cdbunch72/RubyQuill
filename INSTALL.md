@@ -7,7 +7,7 @@ RubyQuill is a local story IDE: a Python FastAPI backend owns the filesystem, an
 | Tool | Version | Notes |
 |------|---------|--------|
 | **Python** | 3.12+ | 3.13+ preferred (`uuid.uuid7` is native; 3.12 uses a thin helper) |
-| **Node.js** | 20+ | Required by `frontend/package.json` `engines` (Vite 5) |
+| **Node.js** | 20.19+ or 22.12+ | Required by Vite 8 (`frontend/package.json` `engines`) |
 | **npm** | (comes with Node) | Used for the frontend |
 | **Git** | any recent | Required — every project is a git repo with auto-checkpoints |
 

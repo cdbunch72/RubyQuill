@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Typography from "@tiptap/extension-typography";
-import Placeholder from "@tiptap/extension-placeholder";
+import { Placeholder } from "@tiptap/extensions";
 import { SceneBreak } from "./extensions/sceneBreak";
 import { Footnote } from "./extensions/footnote";
 import { Comment } from "./extensions/comment";
@@ -76,7 +76,7 @@ export function SceneEditor({
     if (!editor) return;
     if (html === lastHtml.current) return;
     applyingExternal.current = true;
-    editor.commands.setContent(html || "<p></p>", false);
+    editor.commands.setContent(html || "<p></p>", { emitUpdate: false });
     lastHtml.current = html;
     applyingExternal.current = false;
   }, [editor, html]);
