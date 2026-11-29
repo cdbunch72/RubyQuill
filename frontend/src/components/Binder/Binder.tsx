@@ -19,13 +19,16 @@ import * as ContextMenu from "@radix-ui/react-context-menu";
 import {
   BookMarked,
   BookOpen,
+  Building2,
   ChevronDown,
   ChevronRight,
   FileText,
   Folder,
+  Globe2,
   Library,
   Plus,
   Trash2,
+  UserRound,
 } from "lucide-react";
 import type { LoreCard, LoreCategory, TrashItem, TreeNode } from "@/api/types";
 import { AssetPicker } from "@/components/Editor/AssetPicker";
@@ -33,6 +36,20 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 type NodeKind = "section" | "chapter" | "scene";
+
+/** Tint Lucide icons; on selected rows inherit paper color instead. */
+function tintIcon(tint: string, selected?: boolean) {
+  return cn("h-3.5 w-3.5 shrink-0", !selected && tint);
+}
+
+const LORE_CATEGORY_ICONS: Record<
+  LoreCategory,
+  { Icon: typeof UserRound; tint: string }
+> = {
+  character: { Icon: UserRound, tint: "text-rose-700" },
+  location: { Icon: Building2, tint: "text-sky-700" },
+  lore: { Icon: Globe2, tint: "text-violet-700" },
+};
 
 export type CreateNodeRequest = {
   kind: NodeKind;
@@ -204,7 +221,7 @@ function FolderHeader({
       ) : (
         <ChevronRight className="h-3.5 w-3.5 shrink-0" />
       )}
-      <span className="shrink-0 opacity-70">{icon}</span>
+      <span className="shrink-0">{icon}</span>
       <span className="truncate">{label}</span>
     </div>
   );
@@ -307,7 +324,7 @@ function SortableRow({
           {...(editing ? {} : listeners)}
         >
           {trailing}
-          <span className="shrink-0 opacity-70">{icon}</span>
+          <span className="shrink-0">{icon}</span>
           {editing ? (
             <RenameInput
               value={draft}
@@ -971,7 +988,12 @@ export function Binder({
                       ) : (
                         <ChevronRight className="h-3.5 w-3.5 shrink-0" />
                       )}
-                      <Folder className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                      <Folder
+                        className={tintIcon(
+                          "text-amber-700",
+                          isSelected("section", section.id)
+                        )}
+                      />
                       {sectionEditing && editing ? (
                         <RenameInput
                           value={editing.draft}
@@ -1073,7 +1095,14 @@ export function Binder({
                                 depth={1}
                                 label={chapter.title}
                                 kind="chapter"
-                                icon={<Folder className="h-3.5 w-3.5" />}
+                                icon={
+                                  <Folder
+                                    className={tintIcon(
+                                      "text-amber-700",
+                                      isSelected("chapter", chapter.id)
+                                    )}
+                                  />
+                                }
                                 disabled={readOnly}
                                 droppable
                                 selected={isSelected("chapter", chapter.id)}
@@ -1258,14 +1287,32 @@ export function Binder({
 
           <div className="my-2 border-t border-ink-200" />
 
-          {renderMatter("front_matter", frontMatter, <BookOpen className="h-3.5 w-3.5" />)}
-          {renderMatter("back_matter", backMatter, <BookMarked className="h-3.5 w-3.5" />)}
+          {renderMatter(
+            "front_matter",
+            frontMatter,
+            <BookOpen
+              className={tintIcon(
+                "text-teal-700",
+                selection?.kind === "matter" && selection.region === "front_matter"
+              )}
+            />
+          )}
+          {renderMatter(
+            "back_matter",
+            backMatter,
+            <BookMarked
+              className={tintIcon(
+                "text-orange-700",
+                selection?.kind === "matter" && selection.region === "back_matter"
+              )}
+            />
+          )}
 
           <div>
             <FolderHeader
               id="region:lore"
               label="Lore"
-              icon={<Library className="h-3.5 w-3.5" />}
+              icon={<Library className={tintIcon("text-indigo-700")} />}
               open={isOpen("region:lore", false)}
               onToggle={() => toggle("region:lore")}
             />
@@ -1273,18 +1320,19 @@ export function Binder({
               LORE_FOLDERS.map(({ category, label }) => {
                 const folderKey = `lore:${category}`;
                 const cards = loreCards.filter((c) => c.category === category);
+                const { Icon, tint } = LORE_CATEGORY_ICONS[category];
+                const loreCatSelected =
+                  selection?.kind === "lore_category" &&
+                  selection.category === category;
                 return (
                   <div key={category}>
                     <FolderHeader
                       id={folderKey}
                       label={label}
-                      icon={<Folder className="h-3.5 w-3.5" />}
+                      icon={<Icon className={tintIcon(tint, loreCatSelected)} />}
                       open={isOpen(folderKey, false)}
                       depth={1}
-                      selected={
-                        selection?.kind === "lore_category" &&
-                        selection.category === category
-                      }
+                      selected={loreCatSelected}
                       onToggle={() => toggle(folderKey)}
                       onSelect={() =>
                         setSelection({ kind: "lore_category", category })
@@ -1358,7 +1406,14 @@ export function Binder({
             <FolderHeader
               id="region:trash"
               label="Trash"
-              icon={<Trash2 className="h-3.5 w-3.5" />}
+              icon={
+                <Trash2
+                  className={tintIcon(
+                    "text-ink-500",
+                    selection?.kind === "trash_root"
+                  )}
+                />
+              }
               open={isOpen("region:trash", false)}
               selected={selection?.kind === "trash_root"}
               onToggle={() => toggle("region:trash")}
@@ -1390,7 +1445,7 @@ export function Binder({
                     <FolderHeader
                       id={groupKey}
                       label={groupTitle}
-                      icon={<Folder className="h-3.5 w-3.5" />}
+                      icon={<Folder className={tintIcon("text-amber-700")} />}
                       open={isOpen(groupKey, true)}
                       depth={1}
                       onToggle={() => toggle(groupKey)}

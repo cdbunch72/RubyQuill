@@ -9,7 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal, Optional
 
+from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
+from app.fs.ops_wal import run_ops_tx
 from app.fs.paths import resolve_project
 from app.uuid7 import uuid7_str
 
@@ -143,13 +145,60 @@ def create_node(
     parent_relpath: str,
     after_id: str | None = None,
     title: str | None = None,
+    new_id: str | None = None,
+    settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
     """Create a section, chapter, or scene under ``parent_relpath``.
 
     Inserts the new id into the parent's ``order`` immediately after ``after_id``,
     or appends when ``after_id`` is None. Returns ``{node, parent_order}``.
     """
-    root = resolve_project(project_slug).resolve()
+    settings = settings or get_settings()
+    allocated_id = new_id or uuid7_str()
+    cleaned_title = (title or _DEFAULT_TITLES[kind]).strip()
+    if not cleaned_title:
+        raise ValueError("title must not be empty")
+
+    def _work() -> dict[str, Any]:
+        return _create_node_body(
+            project_slug,
+            kind=kind,
+            parent_relpath=parent_relpath,
+            after_id=after_id,
+            title=cleaned_title,
+            new_id=allocated_id,
+            settings=settings,
+        )
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "create_node",
+        {
+            "kind": kind,
+            "parent_relpath": parent_relpath,
+            "after_id": after_id,
+            "new_id": allocated_id,
+            "title": cleaned_title,
+        },
+        _work,
+        settings=settings,
+    )
+
+
+def _create_node_body(
+    project_slug: str,
+    *,
+    kind: NodeKind,
+    parent_relpath: str,
+    after_id: str | None,
+    title: str,
+    new_id: str,
+    settings: Settings,
+) -> dict[str, Any]:
+    root = resolve_project(project_slug, settings).resolve()
     parent = (root / parent_relpath).resolve()
     if not str(parent).startswith(str(root)):
         raise ValueError("Invalid folder path")
@@ -175,35 +224,63 @@ def create_node(
             "expected chapter, front_matter, or back_matter"
         )
 
-    cleaned_title = (title or _DEFAULT_TITLES[kind]).strip()
-    if not cleaned_title:
-        raise ValueError("title must not be empty")
-
-    new_id = uuid7_str()
+    cleaned_title = title
     order = list(parent_meta.get("order", []))
+    if new_id in order:
+        # Idempotent resume: already linked
+        if kind == "scene":
+            html_path = parent / f"{new_id}.html"
+            meta_path = parent / f"{new_id}.json"
+            return {
+                "node": {
+                    "id": new_id,
+                    "type": "scene",
+                    "title": cleaned_title,
+                    "status": "draft",
+                    "path": str(html_path),
+                    "meta_path": str(meta_path),
+                },
+                "parent_order": order,
+            }
+        node_dir = parent / new_id
+        meta = _read_folder(node_dir / "_folder.json") if node_dir.is_dir() else {}
+        return {
+            "node": {
+                "id": new_id,
+                "type": kind,
+                "title": meta.get("title", cleaned_title),
+                "path": str(node_dir),
+                "meta": meta,
+                "children": [],
+            },
+            "parent_order": order,
+        }
     new_order = _insert_after(order, new_id, after_id)
 
     if kind == "section":
         section_dir = parent / new_id
-        section_dir.mkdir(parents=False, exist_ok=False)
+        section_dir.mkdir(parents=False, exist_ok=True)
         meta = {
             "id": new_id,
             "type": "section",
             "title": cleaned_title,
             "order": [],
         }
-        write_folder_meta(section_dir, meta)
+        if not (section_dir / "_folder.json").is_file():
+            write_folder_meta(section_dir, meta)
+        else:
+            meta = _read_folder(section_dir / "_folder.json")
         node = {
             "id": new_id,
             "type": "section",
-            "title": cleaned_title,
+            "title": meta.get("title", cleaned_title),
             "path": str(section_dir),
             "meta": meta,
             "children": [],
         }
     elif kind == "chapter":
         chapter_dir = parent / new_id
-        chapter_dir.mkdir(parents=False, exist_ok=False)
+        chapter_dir.mkdir(parents=False, exist_ok=True)
         meta = {
             "id": new_id,
             "type": "chapter",
@@ -214,11 +291,14 @@ def create_node(
             "drop_cap": None,
             "order": [],
         }
-        write_folder_meta(chapter_dir, meta)
+        if not (chapter_dir / "_folder.json").is_file():
+            write_folder_meta(chapter_dir, meta)
+        else:
+            meta = _read_folder(chapter_dir / "_folder.json")
         node = {
             "id": new_id,
             "type": "chapter",
-            "title": cleaned_title,
+            "title": meta.get("title", cleaned_title),
             "path": str(chapter_dir),
             "meta": meta,
             "children": [],
@@ -231,7 +311,8 @@ def create_node(
             f'<!-- rq:scene id="{new_id}" title="{cleaned_title}" meta="{meta_name}" -->\n'
             f"<p></p>\n"
         )
-        atomic_write_text(html_path, scene_html)
+        if not html_path.is_file():
+            atomic_write_text(html_path, scene_html)
         scene_meta = {
             "id": new_id,
             "title": cleaned_title,
@@ -244,9 +325,10 @@ def create_node(
             "created_at": _now_iso(),
             "updated_at": _now_iso(),
         }
-        atomic_write_text(
-            meta_path, json.dumps(scene_meta, indent=2, ensure_ascii=False) + "\n"
-        )
+        if not meta_path.is_file():
+            atomic_write_text(
+                meta_path, json.dumps(scene_meta, indent=2, ensure_ascii=False) + "\n"
+            )
         node = {
             "id": new_id,
             "type": "scene",
@@ -269,9 +351,51 @@ def move_node(
     from_parent_relpath: str,
     to_parent_relpath: str,
     after_id: str | None = None,
+    settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
     """Move a node between parents (or reorder within the same parent via after_id)."""
-    root = resolve_project(project_slug).resolve()
+    settings = settings or get_settings()
+
+    def _work() -> dict[str, Any]:
+        return _move_node_body(
+            project_slug,
+            kind=kind,
+            node_id=node_id,
+            from_parent_relpath=from_parent_relpath,
+            to_parent_relpath=to_parent_relpath,
+            after_id=after_id,
+            settings=settings,
+        )
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "move_node",
+        {
+            "kind": kind,
+            "id": node_id,
+            "from_parent_relpath": from_parent_relpath,
+            "to_parent_relpath": to_parent_relpath,
+            "after_id": after_id,
+        },
+        _work,
+        settings=settings,
+    )
+
+
+def _move_node_body(
+    project_slug: str,
+    *,
+    kind: NodeKind,
+    node_id: str,
+    from_parent_relpath: str,
+    to_parent_relpath: str,
+    after_id: str | None,
+    settings: Settings,
+) -> dict[str, Any]:
+    root = resolve_project(project_slug, settings).resolve()
     from_parent = (root / from_parent_relpath).resolve()
     to_parent = (root / to_parent_relpath).resolve()
     for folder, label in ((from_parent, from_parent_relpath), (to_parent, to_parent_relpath)):

@@ -69,6 +69,8 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         "app.fs.trash",
         "app.fs.tree",
         "app.fs.lore",
+        "app.fs.ops_wal",
+        "app.fs.ops_recover",
         "app.main",
         "app.api.projects",
         "app.api.scenes",

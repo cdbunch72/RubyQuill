@@ -10,6 +10,7 @@ from typing import Any, Optional
 
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
+from app.fs.ops_wal import run_ops_tx
 from app.fs.paths import resolve_project
 from app.fs.tree import (
     create_node,
@@ -68,11 +69,47 @@ def soft_delete_scene(
     scene_id: str,
     *,
     settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
     settings = settings or get_settings()
+
+    def _work() -> dict[str, Any]:
+        return _soft_delete_scene_body(project_slug, scene_id, settings=settings)
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "soft_delete_scene",
+        {"scene_id": scene_id},
+        _work,
+        settings=settings,
+    )
+
+
+def _soft_delete_scene_body(
+    project_slug: str,
+    scene_id: str,
+    *,
+    settings: Settings,
+) -> dict[str, Any]:
     root = resolve_project(project_slug, settings)
     loc = find_scene_location(project_slug, scene_id)
     if not loc:
+        # Already trashed — idempotent
+        trash_path = _scene_trash_path(root, scene_id)
+        if trash_path.is_file():
+            with open(trash_path, encoding="utf-8") as fh:
+                payload = json.load(fh)
+            meta = payload.get("meta") or {}
+            return {
+                "id": scene_id,
+                "trash_type": "scene",
+                "title": meta.get("title") or scene_id,
+                "original_parent_title": payload.get("original_parent_title"),
+                "deleted_at": payload.get("deleted_at"),
+                "trashed": True,
+            }
         raise FileNotFoundError(f"Scene not found: {scene_id}")
 
     html_path: Path = loc["html_path"]
@@ -185,6 +222,7 @@ def _ensure_ancestry_parents(
             kind="section",
             parent_relpath="manuscript",
             title=section_title,
+            _ops=False,
         )
         section_id = created["node"]["id"]
     else:
@@ -216,6 +254,7 @@ def _ensure_ancestry_parents(
             kind="chapter",
             parent_relpath=section_path,
             title=chapter_title,
+            _ops=False,
         )
         chapter_id = created_ch["node"]["id"]
 
@@ -227,8 +266,30 @@ def restore_scene(
     scene_id: str,
     *,
     settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
     settings = settings or get_settings()
+
+    def _work() -> dict[str, Any]:
+        return _restore_scene_body(project_slug, scene_id, settings=settings)
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "restore_scene",
+        {"scene_id": scene_id},
+        _work,
+        settings=settings,
+    )
+
+
+def _restore_scene_body(
+    project_slug: str,
+    scene_id: str,
+    *,
+    settings: Settings,
+) -> dict[str, Any]:
     root = resolve_project(project_slug, settings)
     trash_path = _scene_trash_path(root, scene_id)
     if not trash_path.is_file():
@@ -242,7 +303,16 @@ def restore_scene(
     html_path = parent / f"{scene_id}.html"
     meta_path = parent / f"{scene_id}.json"
     if html_path.exists() or meta_path.exists():
-        raise FileExistsError(f"Cannot restore; scene already exists: {scene_id}")
+        # Idempotent: already restored
+        trash_path.unlink(missing_ok=True)
+        _remove_trash_order(root, scene_id)
+        meta = payload.get("meta") or {"id": scene_id, "title": "Restored Scene"}
+        return {
+            "id": scene_id,
+            "title": meta.get("title", scene_id),
+            "parent_relpath": parent_relpath,
+            "meta": meta,
+        }
 
     html = payload.get("html") or "<p></p>\n"
     meta = payload.get("meta") or {"id": scene_id, "title": "Restored Scene"}
@@ -274,19 +344,48 @@ def soft_delete_chapter(
     chapter_id: str,
     *,
     settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
     """Trash all scenes in a chapter, then remove the chapter folder."""
     settings = settings or get_settings()
+
+    def _work() -> dict[str, Any]:
+        return _soft_delete_chapter_body(
+            project_slug, section_id, chapter_id, settings=settings
+        )
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "soft_delete_chapter",
+        {"section_id": section_id, "chapter_id": chapter_id},
+        _work,
+        settings=settings,
+    )
+
+
+def _soft_delete_chapter_body(
+    project_slug: str,
+    section_id: str,
+    chapter_id: str,
+    *,
+    settings: Settings,
+) -> dict[str, Any]:
     root = resolve_project(project_slug, settings)
     chapter_path = f"manuscript/{section_id}/{chapter_id}"
     chapter_dir = root / chapter_path
     if not chapter_dir.is_dir():
-        raise FileNotFoundError(f"Chapter not found: {chapter_id}")
+        return {"trashed_scenes": [], "removed_chapter_id": chapter_id}
     meta = _read_folder(chapter_dir / "_folder.json")
     scene_ids = list(meta.get("order") or [])
     trashed = []
     for sid in scene_ids:
-        trashed.append(soft_delete_scene(project_slug, sid, settings=settings))
+        trashed.append(
+            soft_delete_scene(
+                project_slug, sid, settings=settings, _ops=False
+            )
+        )
 
     section_dir = root / f"manuscript/{section_id}"
     section_meta = _read_folder(section_dir / "_folder.json")
@@ -303,19 +402,47 @@ def soft_delete_section(
     section_id: str,
     *,
     settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
     """Trash all descendant scenes, then remove the section (and chapters)."""
     settings = settings or get_settings()
+
+    def _work() -> dict[str, Any]:
+        return _soft_delete_section_body(
+            project_slug, section_id, settings=settings
+        )
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "soft_delete_section",
+        {"section_id": section_id},
+        _work,
+        settings=settings,
+    )
+
+
+def _soft_delete_section_body(
+    project_slug: str,
+    section_id: str,
+    *,
+    settings: Settings,
+) -> dict[str, Any]:
     root = resolve_project(project_slug, settings)
     section_dir = root / f"manuscript/{section_id}"
     if not section_dir.is_dir():
-        raise FileNotFoundError(f"Section not found: {section_id}")
+        return {"trashed_scenes": [], "removed_section_id": section_id}
     section_meta = _read_folder(section_dir / "_folder.json")
     chapter_ids = list(section_meta.get("order") or [])
     all_trashed: list[dict[str, Any]] = []
     for chapter_id in chapter_ids:
         result = soft_delete_chapter(
-            project_slug, section_id, chapter_id, settings=settings
+            project_slug,
+            section_id,
+            chapter_id,
+            settings=settings,
+            _ops=False,
         )
         all_trashed.extend(result["trashed_scenes"])
 
@@ -387,24 +514,33 @@ def empty_trash(
     *,
     confirm: bool = False,
     settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
     if not confirm:
         raise ValueError("Empty trash requires confirm=true")
     settings = settings or get_settings()
-    root = resolve_project(project_slug, settings)
-    trash = _trash_dir(root)
-    removed = 0
-    for path in trash.iterdir():
-        if path.name == "_folder.json":
-            continue
-        if path.is_file():
-            path.unlink()
-            removed += 1
-    write_folder_meta(
-        trash,
-        {"id": "trash-root", "type": "trash", "title": "Trash", "order": []},
+
+    def _work() -> dict[str, Any]:
+        root = resolve_project(project_slug, settings)
+        trash = _trash_dir(root)
+        removed = 0
+        for path in trash.iterdir():
+            if path.name == "_folder.json":
+                continue
+            if path.is_file():
+                path.unlink()
+                removed += 1
+        write_folder_meta(
+            trash,
+            {"id": "trash-root", "type": "trash", "title": "Trash", "order": []},
+        )
+        return {"removed": removed}
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug, "empty_trash", {}, _work, settings=settings
     )
-    return {"removed": removed}
 
 
 def enhance_lore_soft_delete_payload(payload: dict[str, Any]) -> dict[str, Any]:

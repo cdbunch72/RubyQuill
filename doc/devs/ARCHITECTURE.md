@@ -42,10 +42,11 @@ Lock file shape: [`SPEC.md`](./SPEC.md#8-lock-file-rqlock).
 
 1. **Keystroke streaming:** On TipTap `onTransaction` where `docChanged`, serialize ProseMirror steps and stream over WebSocket (or REST) into `_wal/<scene_uuid7>.ndjson`.
 2. **Atomic HTML checkpoints:** Every ~30s if dirty, on scene switch, or explicit Save — write `*.html.tmp`, fsync, atomic rename; append a checkpoint marker to the WAL.
-3. **Crash recovery:** On scene load, if trailing `"steps"` entries exist after the last checkpoint, replay via `Step.fromJSON` so keystrokes (and undo history) are not lost.
-4. **Git auto-commit:** Every `git_auto_commit` interval of active editing, on manual checkpoint, or clean project close: `git add -A && git commit` as `local_admin <local@rubyquill.org>`.
+3. **Crash recovery (scenes):** On scene load, if trailing `"steps"` entries exist after the last checkpoint, replay via `Step.fromJSON` so keystrokes (and undo history) are not lost.
+4. **Ops WAL (structure):** Multi-step binder/trash/lore mutations append `intent`/`confirm` (or `abort`) lines to `_wal/ops.ndjson`. No duplicated trash metadata — FS is authoritative. On project open, incomplete intents are finished idempotently.
+5. **Git auto-commit:** Every `git_auto_commit` interval of active editing, on manual checkpoint, or clean project close: `git add -A && git commit` as `local_admin <local@rubyquill.org>`.
 
-WAL line formats: [`SPEC.md`](./SPEC.md#9-wal-_walscene_uuid7ndjson).
+WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
 
 ---
 

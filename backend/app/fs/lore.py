@@ -10,6 +10,7 @@ from typing import Any, Literal, Optional
 
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
+from app.fs.ops_wal import run_ops_tx
 from app.fs.paths import PROJECT_CONFIG_NAME, resolve_project
 from app.fs.tree import find_scene_paths
 from app.uuid7 import uuid7_str
@@ -223,8 +224,9 @@ def create_card(
     data: dict[str, Any],
     *,
     settings: Settings | None = None,
+    _ops: bool = True,
 ) -> dict[str, Any]:
-    root = resolve_project(project_slug, settings)
+    settings = settings or get_settings()
     category: LoreCategory = data.get("category") or "character"
     if category not in CATEGORY_DIRS:
         raise ValueError(f"Invalid category: {category}")
@@ -232,21 +234,32 @@ def create_card(
     name = str(data.get("name") or "").strip()
     if not name:
         raise ValueError("name is required")
-    card = _normalize_card(
-        {
-            **data,
-            "id": card_id,
-            "category": category,
-            "name": name,
-            "slug": data.get("slug") or _slugify(name),
-        }
+    payload = {**data, "id": card_id, "category": category, "name": name}
+
+    def _work() -> dict[str, Any]:
+        root = resolve_project(project_slug, settings)
+        card = _normalize_card(
+            {
+                **payload,
+                "slug": payload.get("slug") or _slugify(name),
+            }
+        )
+        _validate_relationships(root, card["relationships"], exclude_id=None)
+        path = _card_path(root, category, card_id)
+        if path.exists():
+            return card  # idempotent resume
+        _write_card(path, card)
+        return card
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "lore_create",
+        {"card_id": card_id, "category": category, "name": name},
+        _work,
+        settings=settings,
     )
-    _validate_relationships(root, card["relationships"], exclude_id=None)
-    path = _card_path(root, category, card_id)
-    if path.exists():
-        raise FileExistsError(f"Card already exists: {card_id}")
-    _write_card(path, card)
-    return card
 
 
 def update_card(
@@ -279,8 +292,36 @@ def soft_delete_card(
     card_id: str,
     *,
     settings: Settings | None = None,
+    _ops: bool = True,
+) -> dict[str, Any]:
+    settings = settings or get_settings()
+
+    def _work() -> dict[str, Any]:
+        return _soft_delete_card_body(project_slug, card_id, settings=settings)
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "lore_soft_delete",
+        {"card_id": card_id},
+        _work,
+        settings=settings,
+    )
+
+
+def _soft_delete_card_body(
+    project_slug: str,
+    card_id: str,
+    *,
+    settings: Settings,
 ) -> dict[str, Any]:
     root = resolve_project(project_slug, settings)
+    trash = _trash_path(root, card_id)
+    if trash.is_file():
+        payload = _read_json(trash)
+        card = payload.get("card") or {}
+        return {**card, "trashed": True, "deleted_at": payload.get("deleted_at")}
     card = get_card(project_slug, card_id, settings=settings)
     category: LoreCategory = card["category"]
     src = _card_path(root, category, card_id)
@@ -324,18 +365,41 @@ def restore_card(
     card_id: str,
     *,
     settings: Settings | None = None,
+    _ops: bool = True,
+) -> dict[str, Any]:
+    settings = settings or get_settings()
+
+    def _work() -> dict[str, Any]:
+        return _restore_card_body(project_slug, card_id, settings=settings)
+
+    if not _ops:
+        return _work()
+    return run_ops_tx(
+        project_slug,
+        "lore_restore",
+        {"card_id": card_id},
+        _work,
+        settings=settings,
+    )
+
+
+def _restore_card_body(
+    project_slug: str,
+    card_id: str,
+    *,
+    settings: Settings,
 ) -> dict[str, Any]:
     root = resolve_project(project_slug, settings)
     trash = _trash_path(root, card_id)
     if not trash.is_file():
-        raise FileNotFoundError(f"Trashed lore card not found: {card_id}")
+        # Already restored?
+        return get_card(project_slug, card_id, settings=settings)
     payload = _read_json(trash)
     card = _normalize_card(payload["card"])
     category: LoreCategory = card["category"]
     dest = _card_path(root, category, card_id)
-    if dest.exists():
-        raise FileExistsError(f"Cannot restore; card already exists: {card_id}")
-    _write_card(dest, card)
+    if not dest.exists():
+        _write_card(dest, card)
     trash.unlink(missing_ok=True)
     trash_meta_path = root / "_trash" / "_folder.json"
     if trash_meta_path.is_file():

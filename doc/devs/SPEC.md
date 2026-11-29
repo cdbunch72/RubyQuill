@@ -225,7 +225,9 @@ Excluded from `.rquill` backups.
 
 ---
 
-## 9. WAL (`_wal/<scene_uuid7>.ndjson`)
+## 9. WAL
+
+### Scene WAL (`_wal/<scene_uuid7>.ndjson`)
 
 Append-only NDJSON. Step lines:
 
@@ -240,6 +242,17 @@ Checkpoint markers:
 ```
 
 HTML checkpoints write via `*.html.tmp` → `fsync` → atomic rename to `<scene_uuid7>.html`.
+
+### Ops WAL (`_wal/ops.ndjson`)
+
+Thin project-level journal for **structural** mutations (create/move/trash/restore/lore). Filesystem remains the source of truth; ops lines carry only intent ids/relpaths (no trash payloads).
+
+```json
+{"ts":1743950001,"user_id":"local_admin","op_id":"0195…","type":"intent","op":"soft_delete_section","args":{"section_id":"…"}}
+{"ts":1743950002,"user_id":"local_admin","op_id":"0195…","type":"confirm"}
+```
+
+Incomplete intents (no matching `confirm`/`abort`) are recovered idempotently on project open.
 
 ---
 

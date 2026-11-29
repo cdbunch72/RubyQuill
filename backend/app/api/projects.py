@@ -32,6 +32,7 @@ from app.fs.tree import (
     _node_to_dict,
 )
 from app.fs import trash as trash_fs
+from app.fs.ops_wal import recover_ops
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -253,6 +254,8 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         resolve_project(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    # Finish any structural ops interrupted by a crash before serving the tree.
+    recover_ops(project_slug, user_id=user["id"])
     result = LockService().open_project(
         user["id"],
         project_slug,
