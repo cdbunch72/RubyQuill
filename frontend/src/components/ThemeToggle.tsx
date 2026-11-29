@@ -29,7 +29,7 @@ export function ThemeToggle({ className, hideEditToggle }: Props) {
         },
         body: JSON.stringify({
           sessionId: "c80e2d",
-          runId: "pre-fix",
+          runId: "post-fix",
           hypothesisId: "A",
           location: "ThemeToggle.tsx:render",
           message: "ThemeToggle render",

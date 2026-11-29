@@ -167,18 +167,58 @@ export type ThemeState = {
   darkChrome: boolean;
 };
 
+/** Stable snapshot for useSyncExternalStore (Object.is); new object only on change. */
+let cachedThemeState: ThemeState | null = null;
+
 function getThemeState(): ThemeState {
   const preference = getPreference();
   const editPage = getEditPage();
   const resolved = getAppliedTheme();
   const darkChrome = resolveChrome(preference) === "dark";
-  const state = { preference, editPage, resolved, darkChrome };
+  if (
+    cachedThemeState &&
+    cachedThemeState.preference === preference &&
+    cachedThemeState.editPage === editPage &&
+    cachedThemeState.resolved === resolved &&
+    cachedThemeState.darkChrome === darkChrome
+  ) {
+    // #region agent log
+    {
+      const g = globalThis as unknown as { __rqThemeSnapCount?: number };
+      g.__rqThemeSnapCount = (g.__rqThemeSnapCount || 0) + 1;
+      const n = g.__rqThemeSnapCount;
+      if (n <= 5 || n === 50 || n === 200) {
+        fetch(
+          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Debug-Session-Id": "c80e2d",
+            },
+            body: JSON.stringify({
+              sessionId: "c80e2d",
+              runId: "post-fix",
+              hypothesisId: "A",
+              location: "theme.ts:getThemeState",
+              message: "getThemeState cache hit",
+              data: { n, cached: true, state: cachedThemeState },
+              timestamp: Date.now(),
+            }),
+          }
+        ).catch(() => {});
+      }
+    }
+    // #endregion
+    return cachedThemeState;
+  }
+  cachedThemeState = { preference, editPage, resolved, darkChrome };
   // #region agent log
   {
     const g = globalThis as unknown as { __rqThemeSnapCount?: number };
     g.__rqThemeSnapCount = (g.__rqThemeSnapCount || 0) + 1;
     const n = g.__rqThemeSnapCount;
-    if (n <= 5 || n === 50 || n === 200 || n % 500 === 0) {
+    if (n <= 5 || n === 50 || n === 200) {
       fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
         method: "POST",
         headers: {
@@ -187,18 +227,18 @@ function getThemeState(): ThemeState {
         },
         body: JSON.stringify({
           sessionId: "c80e2d",
-          runId: "pre-fix",
+          runId: "post-fix",
           hypothesisId: "A",
           location: "theme.ts:getThemeState",
-          message: "getThemeState snapshot call",
-          data: { n, state, newObjectEveryCall: true },
+          message: "getThemeState cache miss",
+          data: { n, cached: false, state: cachedThemeState },
           timestamp: Date.now(),
         }),
       }).catch(() => {});
     }
   }
   // #endregion
-  return state;
+  return cachedThemeState;
 }
 
 export function useTheme(): ThemeState & {
