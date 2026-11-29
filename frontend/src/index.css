@@ -64,6 +64,13 @@ body {
   border-bottom: 1px dashed #b08900;
 }
 
+.prose-editor .rq-lore-hit {
+  border-bottom: 1px solid #8a6a3d;
+  background: rgba(138, 106, 61, 0.08);
+  cursor: help;
+  border-radius: 2px;
+}
+
 .prose-editor .is-empty::before {
   color: #b8c0cb;
   content: attr(data-placeholder);

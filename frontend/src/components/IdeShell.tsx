@@ -16,6 +16,9 @@ import { PanelRightClose, PanelRightOpen, Save } from "lucide-react";
 import { api, connectProjectSocket } from "@/api/client";
 import type {
   LockInfo,
+  LoreCard,
+  LoreCategory,
+  LoreContextHit,
   OpenProjectResult,
   SceneDocument,
   SceneMeta,
@@ -94,6 +97,10 @@ export function IdeShell({
   });
   const [baselineWords, setBaselineWords] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [loreCards, setLoreCards] = useState<LoreCard[]>([]);
+  const [loreTrashed, setLoreTrashed] = useState<LoreCard[]>([]);
+  const [loreRelated, setLoreRelated] = useState<LoreContextHit[]>([]);
+  const [selectedLoreId, setSelectedLoreId] = useState<string | null>(null);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === "1";
@@ -160,6 +167,82 @@ export function IdeShell({
     if (!sceneId) return;
     void loadScene(sceneId).catch(console.error);
   }, [sceneId, loadScene]);
+
+  const refreshLore = useCallback(async () => {
+    const [active, trash] = await Promise.all([
+      api.listLore(slug),
+      api.listLore(slug, { trashed: true }),
+    ]);
+    setLoreCards(active.cards);
+    setLoreTrashed(trash.cards);
+  }, [slug]);
+
+  const refreshRelated = useCallback(async () => {
+    if (!sceneId) {
+      setLoreRelated([]);
+      return;
+    }
+    try {
+      const ctx = await api.loreContext(slug, sceneId);
+      setLoreRelated(ctx.hits);
+    } catch {
+      setLoreRelated([]);
+    }
+  }, [slug, sceneId]);
+
+  useEffect(() => {
+    void refreshLore().catch(console.error);
+  }, [refreshLore]);
+
+  useEffect(() => {
+    void refreshRelated().catch(console.error);
+  }, [refreshRelated]);
+
+  const onCreateLore = useCallback(
+    async (category: LoreCategory, name?: string) => {
+      if (readOnly) return;
+      const res = await api.createLore(slug, {
+        category,
+        name: name?.trim() || "Untitled",
+      });
+      await refreshLore();
+      setSelectedLoreId(res.card.id);
+      await refreshRelated();
+    },
+    [slug, readOnly, refreshLore, refreshRelated]
+  );
+
+  const onSaveLore = useCallback(
+    async (cardId: string, patch: Partial<LoreCard>) => {
+      if (readOnly) return;
+      await api.patchLore(slug, cardId, patch);
+      await refreshLore();
+      await refreshRelated();
+    },
+    [slug, readOnly, refreshLore, refreshRelated]
+  );
+
+  const onDeleteLore = useCallback(
+    async (cardId: string) => {
+      if (readOnly) return;
+      await api.deleteLore(slug, cardId);
+      setSelectedLoreId(null);
+      await refreshLore();
+      await refreshRelated();
+    },
+    [slug, readOnly, refreshLore, refreshRelated]
+  );
+
+  const onRestoreLore = useCallback(
+    async (cardId: string) => {
+      if (readOnly) return;
+      await api.restoreLore(slug, cardId);
+      setSelectedLoreId(cardId);
+      await refreshLore();
+      await refreshRelated();
+    },
+    [slug, readOnly, refreshLore, refreshRelated]
+  );
 
   const checkpoint = useCallback(
     async (opts?: { gitCommit?: boolean }) => {
@@ -419,9 +502,14 @@ export function IdeShell({
               key={sceneId ?? "none"}
               html={html}
               editable={!readOnly}
+              loreCards={loreCards}
+              projectSlug={slug}
               onHtmlChange={onHtmlChange}
               onSteps={onSteps}
               onSave={(opts) => void checkpoint(opts)}
+              onLoreCreated={() => {
+                void refreshLore().then(() => refreshRelated());
+              }}
             />
           </div>
         </Panel>
@@ -454,6 +542,16 @@ export function IdeShell({
             meta={scene?.meta ?? null}
             readOnly={readOnly}
             onSaveMeta={onSaveMeta}
+            loreCards={loreCards}
+            loreTrashed={loreTrashed}
+            loreRelated={loreRelated}
+            selectedLoreId={selectedLoreId}
+            onSelectLore={setSelectedLoreId}
+            onCreateLore={onCreateLore}
+            onSaveLore={onSaveLore}
+            onDeleteLore={onDeleteLore}
+            onRestoreLore={onRestoreLore}
+            onRefreshRelated={() => void refreshRelated()}
           />
         </Panel>
       </PanelGroup>

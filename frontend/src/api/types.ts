@@ -69,3 +69,53 @@ export type SceneDocument = {
   last_checkpoint_id?: string | null;
   recovery_steps: unknown[];
 };
+
+export type LoreCategory = "character" | "location" | "lore";
+
+export type LoreRelationship = {
+  target_id: string;
+  relation: string;
+};
+
+export type LoreCard = {
+  id: string;
+  category: LoreCategory;
+  slug: string;
+  name: string;
+  aliases: string[];
+  role: string;
+  include_in_glossary: boolean;
+  glossary_blurb: string;
+  attributes: Record<string, string>;
+  relationships: LoreRelationship[];
+  description: string;
+  backstory: string;
+  timeline_overrides?: unknown[];
+  token_count: number;
+  trashed?: boolean;
+  deleted_at?: string;
+  original_relpath?: string;
+};
+
+export type LoreContextHit = {
+  card: LoreCard;
+  depth: number;
+  tokens: number;
+};
+
+export type LoreContextResult = {
+  scene_id: string;
+  max_depth: number;
+  max_token_budget: number;
+  tokens_used: number;
+  hits: LoreContextHit[];
+};
+
+export type SpellcheckMiss = {
+  word: string;
+  suggestions: string[];
+};
+
+export type SpellcheckResult = {
+  misspelled: SpellcheckMiss[];
+};

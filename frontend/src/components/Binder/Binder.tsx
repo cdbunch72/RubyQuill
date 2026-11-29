@@ -97,7 +97,7 @@ function SortableRow({
   selected,
   onClick,
   trailing,
-  kind,
+  kind: _kind,
   editing,
   draft,
   onDraftChange,

@@ -1,9 +1,13 @@
 import type {
+  LoreCard,
+  LoreCategory,
+  LoreContextResult,
   OpenProjectResult,
   ProjectConfig,
   ProjectSummary,
   SceneDocument,
   SceneMeta,
+  SpellcheckResult,
 } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -130,6 +134,74 @@ export const api = {
       {
         method: "PATCH",
         body: JSON.stringify(meta),
+      }
+    ),
+
+  listLore: (slug: string, opts?: { category?: LoreCategory; trashed?: boolean }) => {
+    const params = new URLSearchParams();
+    if (opts?.category) params.set("category", opts.category);
+    if (opts?.trashed) params.set("trashed", "true");
+    const q = params.toString();
+    return request<{ cards: LoreCard[] }>(
+      `/api/projects/${encodeSlug(slug)}/lore${q ? `?${q}` : ""}`
+    );
+  },
+
+  getLore: (slug: string, cardId: string) =>
+    request<{ card: LoreCard }>(
+      `/api/projects/${encodeSlug(slug)}/lore/${cardId}`
+    ),
+
+  createLore: (
+    slug: string,
+    body: Partial<LoreCard> & { name: string; category: LoreCategory }
+  ) =>
+    request<{ card: LoreCard }>(`/api/projects/${encodeSlug(slug)}/lore`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  patchLore: (slug: string, cardId: string, body: Partial<LoreCard>) =>
+    request<{ card: LoreCard }>(
+      `/api/projects/${encodeSlug(slug)}/lore/${cardId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  deleteLore: (slug: string, cardId: string) =>
+    request<{ card: LoreCard }>(
+      `/api/projects/${encodeSlug(slug)}/lore/${cardId}`,
+      { method: "DELETE" }
+    ),
+
+  restoreLore: (slug: string, cardId: string) =>
+    request<{ card: LoreCard }>(
+      `/api/projects/${encodeSlug(slug)}/lore/${cardId}/restore`,
+      { method: "POST" }
+    ),
+
+  loreContext: (slug: string, sceneId: string) =>
+    request<LoreContextResult>(
+      `/api/projects/${encodeSlug(slug)}/lore/context?scene_id=${encodeURIComponent(sceneId)}`
+    ),
+
+  spellcheck: (slug: string, words: string[]) =>
+    request<SpellcheckResult>(
+      `/api/projects/${encodeSlug(slug)}/spellcheck`,
+      {
+        method: "POST",
+        body: JSON.stringify({ words }),
+      }
+    ),
+
+  addToDictionary: (slug: string, word: string) =>
+    request<{ word: string }>(
+      `/api/projects/${encodeSlug(slug)}/spellcheck/dictionary`,
+      {
+        method: "POST",
+        body: JSON.stringify({ word }),
       }
     ),
 };

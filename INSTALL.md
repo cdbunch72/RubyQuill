@@ -11,10 +11,11 @@ RubyQuill is a local story IDE: a Python FastAPI backend owns the filesystem, an
 | **npm** | (comes with Node) | Used for the frontend |
 | **Git** | any recent | Required — every project is a git repo with auto-checkpoints |
 
-Optional later (not required for Milestones 1–2):
+Optional later:
 
 - **Pandoc** — manuscript export (`.docx` / `.odt` / `.epub`) in Milestone 4
-- **Hunspell** — spellcheck dictionaries in Milestone 3
+
+**Spellcheck (Milestone 3):** the backend uses [`spylls`](https://github.com/zverok/spylls) with its bundled `en_US` Hunspell dictionary (no system Hunspell install required). Project-specific words live in `_spell/project.dic`; character/location/lore names and aliases are accepted automatically.
 
 Clone the repo first:
 
@@ -171,7 +172,8 @@ Projects are stored as directories under `projects_dir`, named with a **URL-enco
 4. Use the IDE: **Binder** (~22%) | **Editor** (~50%) | **Story Bible Inspector** (~28%).  
    Toggle the inspector with the toolbar or `Ctrl+\`.
 5. Edit in the TipTap canvas — steps stream to the WAL; checkpoints write HTML every ~30s (or on save / scene switch).
-6. Closing cleanly (or waiting for the git interval) creates auto-checkpoint commits in that project’s `.git`.
+6. Open the **Story Bible** inspector tab to add Characters / Locations / Lore. Names and aliases highlight in the editor (hover for a summary). Right-click the editor for spellcheck suggestions, **Add to Dictionary**, or **Create Lore Card from Selection**.
+7. Closing cleanly (or waiting for the git interval) creates auto-checkpoint commits in that project’s `.git`.
 
 Session locking: the first tab that opens a project holds `.rq.lock`. A second tab opens **read-only** until you force-acquire the lock or the lock goes stale.
 
@@ -197,6 +199,8 @@ Archives must contain `rq.project_config.json`.
 | Port 5173 or 8000 in use | Another process bound | Stop the other process, or change Vite/uvicorn ports (update CORS if you change frontend origin) |
 | Stuck read-only | Another session holds the lock | Use **Force Acquire Lock**, wait for stale timeout, or delete `.rq.lock` only if you know no other writer is active |
 | Config / projects in unexpected places | `XDG_*` env vars | Check `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or set `projects_dir` in `config.toml` |
+| Spellcheck always empty / errors | `spylls` not installed | Re-run `pip install -r requirements.txt` in the backend venv |
+| Proper names flagged as misspelled | Not in lore cards or project dict | Add a Story Bible card (name/aliases) or right-click **Add to Dictionary** |
 
 ---
 

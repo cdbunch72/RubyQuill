@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import config_routes, projects, scenes, ws
+from app.api import config_routes, lore, projects, scenes, spellcheck, ws
 from app.config import get_settings
 
 app = FastAPI(
@@ -27,6 +27,8 @@ app.add_middleware(
 app.include_router(config_routes.router)
 app.include_router(projects.router)
 app.include_router(scenes.router)
+app.include_router(lore.router)
+app.include_router(spellcheck.router)
 app.include_router(ws.router)
 
 

@@ -1,16 +1,46 @@
 import { useEffect, useState } from "react";
-import type { SceneMeta } from "@/api/types";
+import type {
+  LoreCard,
+  LoreCategory,
+  LoreContextHit,
+  SceneMeta,
+} from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { StoryBiblePanel } from "./StoryBiblePanel";
 
 type Props = {
   meta: SceneMeta | null;
   readOnly: boolean;
   onSaveMeta: (patch: Partial<SceneMeta>) => Promise<void>;
+  loreCards: LoreCard[];
+  loreTrashed: LoreCard[];
+  loreRelated: LoreContextHit[];
+  selectedLoreId: string | null;
+  onSelectLore: (id: string | null) => void;
+  onCreateLore: (category: LoreCategory, name?: string) => Promise<void>;
+  onSaveLore: (cardId: string, patch: Partial<LoreCard>) => Promise<void>;
+  onDeleteLore: (cardId: string) => Promise<void>;
+  onRestoreLore: (cardId: string) => Promise<void>;
+  onRefreshRelated: () => void;
 };
 
-export function Inspector({ meta, readOnly, onSaveMeta }: Props) {
+export function Inspector({
+  meta,
+  readOnly,
+  onSaveMeta,
+  loreCards,
+  loreTrashed,
+  loreRelated,
+  selectedLoreId,
+  onSelectLore,
+  onCreateLore,
+  onSaveLore,
+  onDeleteLore,
+  onRestoreLore,
+  onRefreshRelated,
+}: Props) {
   const [tab, setTab] = useState<"scene" | "bible">("scene");
   const [draft, setDraft] = useState<Partial<SceneMeta>>({});
   const [saving, setSaving] = useState(false);
@@ -122,15 +152,19 @@ export function Inspector({ meta, readOnly, onSaveMeta }: Props) {
             )}
           </div>
         ) : (
-          <div className="space-y-3 p-3">
-            <p className="font-display text-lg text-ink-900">Story Bible</p>
-            <p className="text-sm text-ink-500">
-              Characters, locations, and lore cards arrive in Milestone 3.
-            </p>
-            <Button size="sm" variant="secondary" disabled>
-              Add card
-            </Button>
-          </div>
+          <StoryBiblePanel
+            cards={loreCards}
+            trashed={loreTrashed}
+            related={loreRelated}
+            readOnly={readOnly}
+            selectedId={selectedLoreId}
+            onSelect={onSelectLore}
+            onCreate={onCreateLore}
+            onSave={onSaveLore}
+            onDelete={onDeleteLore}
+            onRestore={onRestoreLore}
+            onRefreshRelated={onRefreshRelated}
+          />
         )}
       </ScrollArea>
     </div>

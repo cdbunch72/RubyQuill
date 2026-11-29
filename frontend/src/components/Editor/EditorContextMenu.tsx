@@ -1,16 +1,50 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
+import { api } from "@/api/client";
+import type { LoreCategory } from "@/api/types";
 import { cn } from "@/lib/utils";
 
 type Props = {
   editor: Editor;
   editable: boolean;
+  projectSlug?: string;
+  onLoreCreated?: () => void;
   children: ReactNode;
 };
 
-export function EditorContextMenu({ editor, editable, children }: Props) {
-  const item = (label: string, action: () => void, disabled = false) => (
+function wordAtSelection(editor: Editor): string {
+  const { from, to, empty } = editor.state.selection;
+  if (!empty) {
+    return editor.state.doc.textBetween(from, to, " ").trim();
+  }
+  const $from = editor.state.selection.$from;
+  const parent = $from.parent;
+  const offset = $from.parentOffset;
+  const text = parent.textContent;
+  let start = offset;
+  let end = offset;
+  while (start > 0 && /[A-Za-z'-]/.test(text[start - 1]!)) start -= 1;
+  while (end < text.length && /[A-Za-z'-]/.test(text[end]!)) end += 1;
+  return text.slice(start, end).trim();
+}
+
+export function EditorContextMenu({
+  editor,
+  editable,
+  projectSlug,
+  onLoreCreated,
+  children,
+}: Props) {
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [activeWord, setActiveWord] = useState("");
+  const [misspelled, setMisspelled] = useState(false);
+
+  const item = (
+    label: string,
+    action: () => void,
+    disabled = false
+  ) => (
     <ContextMenu.Item
       disabled={disabled || !editable}
       onSelect={action}
@@ -23,8 +57,64 @@ export function EditorContextMenu({ editor, editable, children }: Props) {
     </ContextMenu.Item>
   );
 
+  const replaceWord = (replacement: string) => {
+    const { empty } = editor.state.selection;
+    if (!empty) {
+      editor.chain().focus().insertContent(replacement).run();
+      return;
+    }
+    const $from = editor.state.selection.$from;
+    const parentStart = $from.start();
+    const text = $from.parent.textContent;
+    const offset = $from.parentOffset;
+    let start = offset;
+    let end = offset;
+    while (start > 0 && /[A-Za-z'-]/.test(text[start - 1]!)) start -= 1;
+    while (end < text.length && /[A-Za-z'-]/.test(text[end]!)) end += 1;
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(
+        { from: parentStart + start, to: parentStart + end },
+        replacement
+      )
+      .run();
+  };
+
+  const onOpenChange = (open: boolean) => {
+    if (!open || !projectSlug) {
+      setSuggestions([]);
+      setActiveWord("");
+      setMisspelled(false);
+      return;
+    }
+    const word = wordAtSelection(editor);
+    setActiveWord(word);
+    if (!word) {
+      setSuggestions([]);
+      setMisspelled(false);
+      return;
+    }
+    void api
+      .spellcheck(projectSlug, [word.replace(/['’]s$/i, "")])
+      .then((res) => {
+        const hit = res.misspelled[0];
+        if (hit) {
+          setMisspelled(true);
+          setSuggestions(hit.suggestions);
+        } else {
+          setMisspelled(false);
+          setSuggestions([]);
+        }
+      })
+      .catch(() => {
+        setMisspelled(false);
+        setSuggestions([]);
+      });
+  };
+
   return (
-    <ContextMenu.Root>
+    <ContextMenu.Root onOpenChange={onOpenChange}>
       <ContextMenu.Trigger asChild>
         <div className="h-full">{children}</div>
       </ContextMenu.Trigger>
@@ -36,6 +126,57 @@ export function EditorContextMenu({ editor, editable, children }: Props) {
           {item("Cut", () => document.execCommand("cut"))}
           {item("Copy", () => document.execCommand("copy"), false)}
           {item("Paste", () => document.execCommand("paste"))}
+          <ContextMenu.Separator className="my-1 h-px bg-ink-200" />
+          {misspelled &&
+            suggestions.map((s) =>
+              item(s, () => replaceWord(s), !editable)
+            )}
+          {misspelled && activeWord && projectSlug && (
+            <>
+              {item(
+                `Add “${activeWord}” to Dictionary`,
+                () => {
+                  void api
+                    .addToDictionary(
+                      projectSlug,
+                      activeWord.replace(/['’]s$/i, "")
+                    )
+                    .catch(console.error);
+                },
+                !editable
+              )}
+              <ContextMenu.Separator className="my-1 h-px bg-ink-200" />
+            </>
+          )}
+          {item(
+            "Create Lore Card from Selection",
+            () => {
+              if (!projectSlug) return;
+              const name = editor.state.doc
+                .textBetween(
+                  editor.state.selection.from,
+                  editor.state.selection.to,
+                  " "
+                )
+                .trim();
+              if (!name) return;
+              const raw =
+                window.prompt(
+                  "Category (character | location | lore)",
+                  "character"
+                ) ?? "character";
+              const category = (
+                ["character", "location", "lore"].includes(raw)
+                  ? raw
+                  : "character"
+              ) as LoreCategory;
+              void api
+                .createLore(projectSlug, { category, name })
+                .then(() => onLoreCreated?.())
+                .catch(console.error);
+            },
+            !editable || !projectSlug
+          )}
           <ContextMenu.Separator className="my-1 h-px bg-ink-200" />
           {item("Insert Scene Break", () =>
             editor.chain().focus().insertSceneBreak("minor").run()

@@ -53,9 +53,13 @@ def create_project_layout(
         root / "back_matter" / "default",
         root / "back_matter" / "variations",
         root / "assets" / "images",
+        root / "_spell",
     ]
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
+    (root / "_spell" / "project.dic").write_text(
+        "# RubyQuill project dictionary\n", encoding="utf-8"
+    )
 
     section_id = uuid7_str()
     chapter_id = uuid7_str()

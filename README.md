@@ -2,15 +2,16 @@
 
 Local filesystem-first story IDE for drafting, worldbuilding, and manuscript export.
 
-See [`SPEC.md`](./SPEC.md) for the full architecture. This repo includes **Milestone 1** (filesystem engine, XDG config, WAL, backup/restore) and **Milestone 2** (3-pane IDE: Binder | TipTap | collapsible Inspector, DnD reorder, metrics, custom nodes).
+See [`SPEC.md`](./SPEC.md) for the full architecture. This repo includes **Milestone 1** (filesystem engine, XDG config, WAL, backup/restore), **Milestone 2** (3-pane IDE: Binder | TipTap | collapsible Inspector, DnD reorder, metrics, custom nodes), and **Milestone 3** (Story Bible CRUD, lore highlighting + HoverCards, BFS context, Hunspell spellcheck).
 
 ## Stack
 
 - **Backend:** Python **3.12+** / FastAPI / WebSockets  
   (stdlib `uuid.uuid7()` arrives in 3.13 — a thin `app.uuid7` helper is used until then)
-- **Frontend:** React 18 + TypeScript + Vite 8 + TipTap 3 + Tailwind (editor UI in Milestone 2)
+- **Frontend:** React 18 + TypeScript + Vite 8 + TipTap 3 + Tailwind
 - **Storage:** Flat HTML + JSON under a configurable `projects_dir` (default `$XDG_DATA_HOME/RubyQuill`)
 - **App config:** `$XDG_CONFIG_HOME/RubyQuill/config.toml`
+- **Spellcheck:** [`spylls`](https://github.com/zverok/spylls) (bundled `en_US` Hunspell dictionary) + per-project `_spell/project.dic`
 
 ## Quick start
 
@@ -36,7 +37,7 @@ npm install && npm run dev
 cd backend && source .venv/bin/activate && pytest -q
 ```
 
-## Milestone 1 API surface
+## API surface
 
 | Method | Path | Purpose |
 |--------|------|---------|
@@ -52,6 +53,14 @@ cd backend && source .venv/bin/activate && pytest -q
 | POST | `/api/projects/{slug}/scenes/{scene_id}/wal/steps` | Append ProseMirror steps |
 | POST | `/api/projects/{slug}/scenes/{scene_id}/checkpoint` | Atomic HTML checkpoint |
 | PATCH | `/api/projects/{slug}/scenes/{scene_id}/meta` | Update scene sidecar metadata |
+| PUT | `/api/projects/{slug}/tree/reorder` | Reorder binder children |
+| PATCH | `/api/projects/{slug}/tree/folder` | Rename section/chapter folder title |
+| GET/POST | `/api/projects/{slug}/lore` | List / create Story Bible cards |
+| GET/PATCH/DELETE | `/api/projects/{slug}/lore/{id}` | Get / update / soft-delete card |
+| POST | `/api/projects/{slug}/lore/{id}/restore` | Restore card from trash |
+| GET | `/api/projects/{slug}/lore/context?scene_id=` | BFS lore context for a scene |
+| POST | `/api/projects/{slug}/spellcheck` | Check words against Hunspell + project/lore dictionary |
+| POST | `/api/projects/{slug}/spellcheck/dictionary` | Add word to `_spell/project.dic` |
 | WS | `/ws/projects/{slug}` | Heartbeat + WAL + checkpoint streaming |
 
 Publisher: [Gemstone Software](https://gemstone.software) · Site: [rubyquill.org](https://rubyquill.org)
