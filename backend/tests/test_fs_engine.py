@@ -12,7 +12,7 @@ from app.fs.lock import LockService
 from app.fs.paths import PROJECT_CONFIG_NAME, title_to_slug
 from app.fs.project import create_project_layout
 from app.fs.scenes import SceneService
-from app.fs.tree import load_manuscript_tree
+from app.fs.tree import create_node, load_manuscript_tree
 from app.fs.wal import WalService
 
 
@@ -61,6 +61,84 @@ def test_manuscript_tree_loader(project: dict):
     scene = chapter.children[0]  # type: ignore[union-attr]
     assert scene.id  # type: ignore[union-attr]
     assert scene.title == "Opening"  # type: ignore[union-attr]
+
+
+def test_create_node_section_chapter_scene_ordering(project: dict, settings: Settings):
+    slug = project["slug"]
+    tree = load_manuscript_tree(slug)
+    section = tree.root.children[0]
+    section_id = section.id  # type: ignore[union-attr]
+    chapter = section.children[0]  # type: ignore[union-attr]
+    chapter_id = chapter.id  # type: ignore[union-attr]
+    scene = chapter.children[0]  # type: ignore[union-attr]
+    scene_id = scene.id  # type: ignore[union-attr]
+
+    # New section after the seed section
+    sec = create_node(
+        slug, kind="section", parent_relpath="manuscript", after_id=section_id
+    )
+    assert sec["node"]["type"] == "section"
+    assert sec["node"]["title"] == "New Section"
+    assert sec["parent_order"] == [section_id, sec["node"]["id"]]
+
+    # New chapter after seed chapter
+    section_path = f"manuscript/{section_id}"
+    ch = create_node(
+        slug,
+        kind="chapter",
+        parent_relpath=section_path,
+        after_id=chapter_id,
+        title="Chapter Two",
+    )
+    assert ch["node"]["type"] == "chapter"
+    assert ch["node"]["title"] == "Chapter Two"
+    assert ch["node"]["children"] == []
+    assert ch["parent_order"] == [chapter_id, ch["node"]["id"]]
+
+    # New scene after seed scene
+    chapter_path = f"{section_path}/{chapter_id}"
+    sc = create_node(
+        slug,
+        kind="scene",
+        parent_relpath=chapter_path,
+        after_id=scene_id,
+    )
+    assert sc["node"]["type"] == "scene"
+    assert sc["node"]["title"] == "New Scene"
+    assert sc["parent_order"] == [scene_id, sc["node"]["id"]]
+
+    # Append chapter (no after_id) under section
+    ch2 = create_node(slug, kind="chapter", parent_relpath=section_path)
+    assert ch2["parent_order"][-1] == ch2["node"]["id"]
+    assert len(ch2["parent_order"]) == 3
+
+    root = settings.projects_dir / slug
+    assert (root / "manuscript" / sec["node"]["id"] / "_folder.json").is_file()
+    assert (root / section_path / ch["node"]["id"] / "_folder.json").is_file()
+    assert (root / chapter_path / f"{sc['node']['id']}.html").is_file()
+    assert (root / chapter_path / f"{sc['node']['id']}.json").is_file()
+
+    reloaded = load_manuscript_tree(slug)
+    assert len(reloaded.root.children) == 2
+    first_section = reloaded.root.children[0]
+    assert len(first_section.children) == 3  # type: ignore[union-attr]
+    first_chapter = first_section.children[0]  # type: ignore[union-attr]
+    assert len(first_chapter.children) == 2  # type: ignore[union-attr]
+
+
+def test_create_node_rejects_wrong_parent(project: dict):
+    slug = project["slug"]
+    tree = load_manuscript_tree(slug)
+    section_id = tree.root.children[0].id  # type: ignore[union-attr]
+    try:
+        create_node(
+            slug,
+            kind="scene",
+            parent_relpath=f"manuscript/{section_id}",
+        )
+        raise AssertionError("expected ValueError")
+    except ValueError as exc:
+        assert "chapter" in str(exc)
 
 
 def test_session_lock_readonly_second_session(project: dict, user_id: str):

@@ -15,13 +15,33 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import { ChevronDown, ChevronRight, FileText, Folder } from "lucide-react";
+import { ChevronDown, ChevronRight, FileText, Folder, Plus } from "lucide-react";
 import type { TreeNode } from "@/api/types";
 import { AssetPicker } from "@/components/Editor/AssetPicker";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 type NodeKind = "section" | "chapter" | "scene";
+
+export type CreateNodeRequest = {
+  kind: NodeKind;
+  parentRelpath: string;
+  afterId: string | null;
+};
+
+export type CreateNodeResult = {
+  node: TreeNode;
+  parentOrder: string[];
+};
+
+type BinderSelection = {
+  kind: NodeKind;
+  id: string;
+  /** Parent folder relpath for this node (manuscript / section / chapter). */
+  parentRelpath: string;
+  /** Folder path used for rename: own path for folders, parent for scenes. */
+  renameRelpath: string;
+};
 
 type Props = {
   tree: TreeNode;
@@ -36,6 +56,7 @@ type Props = {
     folderRelpath: string,
     title: string
   ) => Promise<void>;
+  onCreateNode: (req: CreateNodeRequest) => Promise<CreateNodeResult>;
   onSetChapterHeaderImage?: (
     folderRelpath: string,
     headerImage: string | null
@@ -110,6 +131,8 @@ function SortableRow({
   onCommit,
   onCancel,
   onStartRename,
+  onAddSibling,
+  onAddChild,
   onSetHeaderImage,
   onClearHeaderImage,
   disabled,
@@ -128,6 +151,8 @@ function SortableRow({
   onCommit: () => void;
   onCancel: () => void;
   onStartRename: () => void;
+  onAddSibling?: () => void;
+  onAddChild?: () => void;
   onSetHeaderImage?: () => void;
   onClearHeaderImage?: () => void;
   disabled?: boolean;
@@ -185,6 +210,24 @@ function SortableRow({
           >
             Rename
           </ContextMenu.Item>
+          {onAddSibling && (
+            <ContextMenu.Item
+              disabled={disabled}
+              className={menuItemClass()}
+              onSelect={() => onAddSibling()}
+            >
+              {kind === "chapter" ? "Add Chapter" : "Add Scene"}
+            </ContextMenu.Item>
+          )}
+          {kind === "chapter" && onAddChild && (
+            <ContextMenu.Item
+              disabled={disabled}
+              className={menuItemClass()}
+              onSelect={() => onAddChild()}
+            >
+              Add Scene
+            </ContextMenu.Item>
+          )}
           {kind === "chapter" && onSetHeaderImage && (
             <ContextMenu.Item
               disabled={disabled}
@@ -209,6 +252,26 @@ function SortableRow({
   );
 }
 
+function findSceneParent(
+  tree: TreeNode,
+  sceneId: string
+): { sectionId: string; chapterId: string; chapterPath: string } | null {
+  for (const section of tree.children ?? []) {
+    if (section.type !== "section") continue;
+    for (const chapter of section.children ?? []) {
+      if (chapter.type !== "chapter") continue;
+      if ((chapter.children ?? []).some((s) => s.id === sceneId)) {
+        return {
+          sectionId: section.id,
+          chapterId: chapter.id,
+          chapterPath: `manuscript/${section.id}/${chapter.id}`,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 export function Binder({
   tree,
   selectedSceneId,
@@ -217,11 +280,14 @@ export function Binder({
   onSelectScene,
   onReorder,
   onRenameNode,
+  onCreateNode,
   onSetChapterHeaderImage,
 }: Props) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<Editing | null>(null);
   const [headerPickerPath, setHeaderPickerPath] = useState<string | null>(null);
+  const [selection, setSelection] = useState<BinderSelection | null>(null);
+  const [creating, setCreating] = useState(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
   );
@@ -232,10 +298,26 @@ export function Binder({
   const toggle = (id: string) =>
     setOpen((prev) => ({ ...prev, [id]: !isOpen(id) }));
 
+  const ensureOpen = (id: string) =>
+    setOpen((prev) => ({ ...prev, [id]: true }));
+
   const sections = useMemo(
     () => (tree.children ?? []).filter((n) => n.type === "section"),
     [tree]
   );
+
+  // Keep binder selection aligned with the open scene.
+  useEffect(() => {
+    if (!selectedSceneId) return;
+    const parent = findSceneParent(tree, selectedSceneId);
+    if (!parent) return;
+    setSelection({
+      kind: "scene",
+      id: selectedSceneId,
+      parentRelpath: parent.chapterPath,
+      renameRelpath: parent.chapterPath,
+    });
+  }, [selectedSceneId, tree]);
 
   const startRename = (
     kind: NodeKind,
@@ -277,12 +359,101 @@ export function Binder({
   const isEditing = (kind: NodeKind, id: string) =>
     editing?.kind === kind && editing.id === id;
 
+  const isSelected = (kind: NodeKind, id: string) =>
+    selection?.kind === kind && selection.id === id;
+
+  const createAndRename = async (req: CreateNodeRequest) => {
+    if (readOnly || creating) return;
+    setCreating(true);
+    try {
+      const result = await onCreateNode(req);
+      const node = result.node;
+      const kind = node.type as NodeKind;
+
+      if (kind === "section") {
+        setSelection({
+          kind: "section",
+          id: node.id,
+          parentRelpath: "manuscript",
+          renameRelpath: `manuscript/${node.id}`,
+        });
+        startRename("section", node.id, `manuscript/${node.id}`, node.title);
+      } else if (kind === "chapter") {
+        const sectionId = req.parentRelpath.split("/")[1];
+        if (sectionId) ensureOpen(sectionId);
+        setSelection({
+          kind: "chapter",
+          id: node.id,
+          parentRelpath: req.parentRelpath,
+          renameRelpath: `${req.parentRelpath}/${node.id}`,
+        });
+        startRename(
+          "chapter",
+          node.id,
+          `${req.parentRelpath}/${node.id}`,
+          node.title
+        );
+      } else {
+        const parts = req.parentRelpath.split("/");
+        const sectionId = parts[1];
+        const chapterId = parts[2];
+        if (sectionId) ensureOpen(sectionId);
+        if (chapterId) ensureOpen(chapterId);
+        setSelection({
+          kind: "scene",
+          id: node.id,
+          parentRelpath: req.parentRelpath,
+          renameRelpath: req.parentRelpath,
+        });
+        onSelectScene(node.id);
+        startRename("scene", node.id, req.parentRelpath, node.title);
+      }
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handlePlus = () => {
+    if (readOnly || creating) return;
+    if (!selection) {
+      void createAndRename({
+        kind: "section",
+        parentRelpath: "manuscript",
+        afterId: null,
+      });
+      return;
+    }
+    void createAndRename({
+      kind: selection.kind,
+      parentRelpath: selection.parentRelpath,
+      afterId: selection.id,
+    });
+  };
+
   return (
     <div className="flex h-full flex-col bg-ink-50">
       <div className="border-b border-ink-200 px-3 py-2">
-        <p className="font-sans text-xs font-semibold uppercase tracking-wide text-ink-500">
-          Binder
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-sans text-xs font-semibold uppercase tracking-wide text-ink-500">
+            Binder
+          </p>
+          <button
+            type="button"
+            title={
+              selection
+                ? `New ${selection.kind}`
+                : "New section"
+            }
+            disabled={readOnly || creating}
+            onClick={handlePlus}
+            className={cn(
+              "rounded p-0.5 text-ink-600 hover:bg-ink-100 hover:text-ink-900",
+              "disabled:pointer-events-none disabled:opacity-40"
+            )}
+          >
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
         <p className="truncate font-display text-base text-ink-900">
           {tree.title}
         </p>
@@ -299,9 +470,20 @@ export function Binder({
                     <div
                       role="button"
                       tabIndex={0}
-                      className="flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-left text-sm font-medium text-ink-800 hover:bg-ink-100"
+                      className={cn(
+                        "flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-left text-sm font-medium",
+                        isSelected("section", section.id)
+                          ? "bg-ink-800 text-paper"
+                          : "text-ink-800 hover:bg-ink-100"
+                      )}
                       style={{ paddingLeft: 8 }}
                       onClick={() => {
+                        setSelection({
+                          kind: "section",
+                          id: section.id,
+                          parentRelpath: "manuscript",
+                          renameRelpath: sectionPath,
+                        });
                         if (!sectionEditing) toggle(section.id);
                       }}
                       onDoubleClick={(e) => {
@@ -317,6 +499,12 @@ export function Binder({
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
+                          setSelection({
+                            kind: "section",
+                            id: section.id,
+                            parentRelpath: "manuscript",
+                            renameRelpath: sectionPath,
+                          });
                           if (!sectionEditing) toggle(section.id);
                         } else if (e.key === "F2" && !readOnly) {
                           e.preventDefault();
@@ -370,6 +558,32 @@ export function Binder({
                       >
                         Rename
                       </ContextMenu.Item>
+                      <ContextMenu.Item
+                        disabled={readOnly || creating}
+                        className={menuItemClass()}
+                        onSelect={() =>
+                          void createAndRename({
+                            kind: "section",
+                            parentRelpath: "manuscript",
+                            afterId: section.id,
+                          })
+                        }
+                      >
+                        Add Section
+                      </ContextMenu.Item>
+                      <ContextMenu.Item
+                        disabled={readOnly || creating}
+                        className={menuItemClass()}
+                        onSelect={() =>
+                          void createAndRename({
+                            kind: "chapter",
+                            parentRelpath: sectionPath,
+                            afterId: null,
+                          })
+                        }
+                      >
+                        Add Chapter
+                      </ContextMenu.Item>
                     </ContextMenu.Content>
                   </ContextMenu.Portal>
                 </ContextMenu.Root>
@@ -398,6 +612,15 @@ export function Binder({
                                 kind="chapter"
                                 icon={<Folder className="h-3.5 w-3.5" />}
                                 disabled={readOnly}
+                                selected={isSelected("chapter", chapter.id)}
+                                onClick={() =>
+                                  setSelection({
+                                    kind: "chapter",
+                                    id: chapter.id,
+                                    parentRelpath: sectionPath,
+                                    renameRelpath: chapterPath,
+                                  })
+                                }
                                 editing={isEditing("chapter", chapter.id)}
                                 draft={
                                   isEditing("chapter", chapter.id) && editing
@@ -418,6 +641,20 @@ export function Binder({
                                     chapterPath,
                                     chapter.title
                                   )
+                                }
+                                onAddSibling={() =>
+                                  void createAndRename({
+                                    kind: "chapter",
+                                    parentRelpath: sectionPath,
+                                    afterId: chapter.id,
+                                  })
+                                }
+                                onAddChild={() =>
+                                  void createAndRename({
+                                    kind: "scene",
+                                    parentRelpath: chapterPath,
+                                    afterId: null,
+                                  })
                                 }
                                 onSetHeaderImage={
                                   projectSlug && onSetChapterHeaderImage
@@ -478,11 +715,18 @@ export function Binder({
                                             <FileText className="h-3.5 w-3.5" />
                                           }
                                           selected={
-                                            selectedSceneId === scene.id
+                                            selectedSceneId === scene.id ||
+                                            isSelected("scene", scene.id)
                                           }
-                                          onClick={() =>
-                                            onSelectScene(scene.id)
-                                          }
+                                          onClick={() => {
+                                            setSelection({
+                                              kind: "scene",
+                                              id: scene.id,
+                                              parentRelpath: chapterPath,
+                                              renameRelpath: chapterPath,
+                                            });
+                                            onSelectScene(scene.id);
+                                          }}
                                           editing={isEditing("scene", scene.id)}
                                           draft={
                                             isEditing("scene", scene.id) &&
@@ -506,6 +750,13 @@ export function Binder({
                                               chapterPath,
                                               scene.title
                                             )
+                                          }
+                                          onAddSibling={() =>
+                                            void createAndRename({
+                                              kind: "scene",
+                                              parentRelpath: chapterPath,
+                                              afterId: scene.id,
+                                            })
                                           }
                                         />
                                       ))}

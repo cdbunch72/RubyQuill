@@ -26,7 +26,11 @@ import type {
   SceneMeta,
   TreeNode,
 } from "@/api/types";
-import { Binder } from "@/components/Binder/Binder";
+import {
+  Binder,
+  type CreateNodeRequest,
+  type CreateNodeResult,
+} from "@/components/Binder/Binder";
 import { SceneEditor } from "@/components/Editor/SceneEditor";
 import { Inspector } from "@/components/Inspector/Inspector";
 import { StatusBar } from "@/components/StatusBar/StatusBar";
@@ -432,6 +436,24 @@ export function IdeShell({
     [projectSlug, readOnly]
   );
 
+  const onCreateNode = useCallback(
+    async (req: CreateNodeRequest): Promise<CreateNodeResult> => {
+      if (readOnly) {
+        throw new Error("Project is read-only");
+      }
+      const res = await api.createTreeNode(projectSlug, {
+        kind: req.kind,
+        parent_relpath: req.parentRelpath,
+        after_id: req.afterId,
+      });
+      setTree((prev) =>
+        insertNodeInTree(prev, req.parentRelpath, res.node, res.parent_order)
+      );
+      return { node: res.node, parentOrder: res.parent_order };
+    },
+    [projectSlug, readOnly]
+  );
+
   const onSaveMeta = useCallback(
     async (patch: Partial<SceneMeta>) => {
       if (!sceneId) return;
@@ -813,6 +835,7 @@ export function IdeShell({
             onSelectScene={(id) => void selectScene(id)}
             onReorder={onReorder}
             onRenameNode={onRenameNode}
+            onCreateNode={onCreateNode}
             onSetChapterHeaderImage={async (folderRelpath, headerImage) => {
               if (readOnly) return;
               await api.patchFolder(projectSlug, {
@@ -918,6 +941,38 @@ function reorderInTree(root: TreeNode, order: string[]): TreeNode {
       };
     }
     return { ...node, children: kids.map(apply) };
+  };
+  return apply(root);
+}
+
+/** Insert ``node`` under the folder matching ``parentRelpath``, using ``parentOrder``. */
+function insertNodeInTree(
+  root: TreeNode,
+  parentRelpath: string,
+  node: TreeNode,
+  parentOrder: string[]
+): TreeNode {
+  const parts = parentRelpath.split("/").filter(Boolean);
+  const isManuscriptParent =
+    parts.length === 1 && parts[0] === "manuscript";
+  const targetId = isManuscriptParent ? null : parts[parts.length - 1]!;
+
+  const apply = (n: TreeNode): TreeNode => {
+    const match =
+      (isManuscriptParent && n.type === "manuscript") ||
+      (targetId !== null && n.id === targetId);
+    if (match) {
+      const map = new Map((n.children ?? []).map((k) => [k.id, k]));
+      map.set(node.id, node);
+      return {
+        ...n,
+        children: parentOrder.map((id) => map.get(id)!).filter(Boolean),
+      };
+    }
+    return {
+      ...n,
+      children: (n.children ?? []).map(apply),
+    };
   };
   return apply(root);
 }

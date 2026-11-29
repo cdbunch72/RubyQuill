@@ -4,14 +4,27 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal, Optional
 
 from app.fs.atomic import atomic_write_text
 from app.fs.paths import resolve_project
+from app.uuid7 import uuid7_str
 
 
 FolderType = Literal["manuscript", "section", "chapter", "trash"]
+NodeKind = Literal["section", "chapter", "scene"]
+
+_DEFAULT_TITLES: dict[NodeKind, str] = {
+    "section": "New Section",
+    "chapter": "New Chapter",
+    "scene": "New Scene",
+}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
 @dataclass
@@ -102,6 +115,134 @@ def update_folder_title(folder_dir: Path, title: str) -> dict[str, Any]:
     meta["title"] = cleaned
     write_folder_meta(folder_dir, meta)
     return meta
+
+
+def _insert_after(order: list[str], new_id: str, after_id: str | None) -> list[str]:
+    if after_id is None:
+        return [*order, new_id]
+    if after_id not in order:
+        raise ValueError(f"after_id not in parent order: {after_id}")
+    idx = order.index(after_id) + 1
+    return [*order[:idx], new_id, *order[idx:]]
+
+
+def create_node(
+    project_slug: str,
+    *,
+    kind: NodeKind,
+    parent_relpath: str,
+    after_id: str | None = None,
+    title: str | None = None,
+) -> dict[str, Any]:
+    """Create a section, chapter, or scene under ``parent_relpath``.
+
+    Inserts the new id into the parent's ``order`` immediately after ``after_id``,
+    or appends when ``after_id`` is None. Returns ``{node, parent_order}``.
+    """
+    root = resolve_project(project_slug).resolve()
+    parent = (root / parent_relpath).resolve()
+    if not str(parent).startswith(str(root)):
+        raise ValueError("Invalid folder path")
+    if not parent.is_dir():
+        raise FileNotFoundError(f"Parent folder not found: {parent_relpath}")
+
+    parent_meta_path = parent / "_folder.json"
+    parent_meta = _read_folder(parent_meta_path)
+    parent_type = parent_meta.get("type")
+    expected_parent = {
+        "section": "manuscript",
+        "chapter": "section",
+        "scene": "chapter",
+    }[kind]
+    if parent_type != expected_parent:
+        raise ValueError(
+            f"Cannot create {kind} under {parent_type!r}; expected {expected_parent!r}"
+        )
+
+    cleaned_title = (title or _DEFAULT_TITLES[kind]).strip()
+    if not cleaned_title:
+        raise ValueError("title must not be empty")
+
+    new_id = uuid7_str()
+    order = list(parent_meta.get("order", []))
+    new_order = _insert_after(order, new_id, after_id)
+
+    if kind == "section":
+        section_dir = parent / new_id
+        section_dir.mkdir(parents=False, exist_ok=False)
+        meta = {
+            "id": new_id,
+            "type": "section",
+            "title": cleaned_title,
+            "order": [],
+        }
+        write_folder_meta(section_dir, meta)
+        node = {
+            "id": new_id,
+            "type": "section",
+            "title": cleaned_title,
+            "path": str(section_dir),
+            "meta": meta,
+            "children": [],
+        }
+    elif kind == "chapter":
+        chapter_dir = parent / new_id
+        chapter_dir.mkdir(parents=False, exist_ok=False)
+        meta = {
+            "id": new_id,
+            "type": "chapter",
+            "title": cleaned_title,
+            "number_display": "both",
+            "header_image": None,
+            "epigraph_quote": None,
+            "drop_cap": None,
+            "order": [],
+        }
+        write_folder_meta(chapter_dir, meta)
+        node = {
+            "id": new_id,
+            "type": "chapter",
+            "title": cleaned_title,
+            "path": str(chapter_dir),
+            "meta": meta,
+            "children": [],
+        }
+    else:
+        meta_name = f"{new_id}.json"
+        html_path = parent / f"{new_id}.html"
+        meta_path = parent / meta_name
+        scene_html = (
+            f'<!-- rq:scene id="{new_id}" title="{cleaned_title}" meta="{meta_name}" -->\n'
+            f"<p></p>\n"
+        )
+        atomic_write_text(html_path, scene_html)
+        scene_meta = {
+            "id": new_id,
+            "title": cleaned_title,
+            "status": "draft",
+            "pov": None,
+            "setting": None,
+            "notes": "",
+            "checkpoint_id": None,
+            "token_count": 0,
+            "created_at": _now_iso(),
+            "updated_at": _now_iso(),
+        }
+        atomic_write_text(
+            meta_path, json.dumps(scene_meta, indent=2, ensure_ascii=False) + "\n"
+        )
+        node = {
+            "id": new_id,
+            "type": "scene",
+            "title": cleaned_title,
+            "status": "draft",
+            "path": str(html_path),
+            "meta_path": str(meta_path),
+        }
+
+    parent_meta["order"] = new_order
+    write_folder_meta(parent, parent_meta)
+    return {"node": node, "parent_order": new_order}
 
 
 def _load_sections(manuscript: Path, order: list[str]) -> list[FolderNode]:

@@ -71,6 +71,7 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | GET | `/api/projects/{slug}/tree` | Manuscript tree |
 | PUT | `/api/projects/{slug}/tree/reorder` | `{ "folder_relpath", "order": ["uuid", ...] }` |
 | PATCH | `/api/projects/{slug}/tree/folder` | Rename / header image: `{ "folder_relpath", "title?", "header_image?", "clear_header_image?" }` |
+| POST | `/api/projects/{slug}/tree/nodes` | Create section/chapter/scene: `{ "kind", "parent_relpath", "after_id?", "title?" }` → `{ "node", "parent_order" }` |
 
 ---
 

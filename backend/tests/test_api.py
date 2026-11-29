@@ -102,6 +102,48 @@ def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
     assert renamed.status_code == 200
     assert renamed.json()["folder"]["title"] == "Part Alpha"
 
+    created_section = client.post(
+        f"/api/projects/{slug}/tree/nodes",
+        json={
+            "kind": "section",
+            "parent_relpath": "manuscript",
+            "after_id": section["id"],
+        },
+    )
+    assert created_section.status_code == 200
+    new_section = created_section.json()["node"]
+    assert new_section["type"] == "section"
+    assert created_section.json()["parent_order"] == [section["id"], new_section["id"]]
+
+    chapter_path = f"{section_path}/{chapter['id']}"
+    created_scene = client.post(
+        f"/api/projects/{slug}/tree/nodes",
+        json={
+            "kind": "scene",
+            "parent_relpath": chapter_path,
+            "after_id": scene_id,
+            "title": "Second Beat",
+        },
+    )
+    assert created_scene.status_code == 200
+    new_scene = created_scene.json()["node"]
+    assert new_scene["title"] == "Second Beat"
+    assert created_scene.json()["parent_order"] == [scene_id, new_scene["id"]]
+
+    created_chapter = client.post(
+        f"/api/projects/{slug}/tree/nodes",
+        json={"kind": "chapter", "parent_relpath": section_path},
+    )
+    assert created_chapter.status_code == 200
+    assert created_chapter.json()["node"]["type"] == "chapter"
+    assert created_chapter.json()["node"]["children"] == []
+
+    bad = client.post(
+        f"/api/projects/{slug}/tree/nodes",
+        json={"kind": "scene", "parent_relpath": section_path},
+    )
+    assert bad.status_code == 400
+
     backed_up = client.get(f"/api/projects/{slug}/backup")
     assert backed_up.status_code == 200
     assert backed_up.headers["content-type"].startswith("application/zip")

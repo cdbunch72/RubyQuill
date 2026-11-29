@@ -5,6 +5,7 @@ import type {
   LoreCard,
   LoreCategory,
   LoreContextResult,
+  ManuscriptTree,
   OpenProjectResult,
   ProjectConfig,
   ProjectFont,
@@ -12,6 +13,7 @@ import type {
   SceneDocument,
   SceneMeta,
   SpellcheckResult,
+  TreeNode,
 } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -268,11 +270,31 @@ export const api = {
       }),
     }),
 
+  getTree: (slug: string) =>
+    request<ManuscriptTree>(`/api/projects/${encodeSlug(slug)}/tree`),
+
   reorder: (slug: string, folderRelpath: string, order: string[]) =>
     request(`/api/projects/${encodeSlug(slug)}/tree/reorder`, {
       method: "PUT",
       body: JSON.stringify({ folder_relpath: folderRelpath, order }),
     }),
+
+  createTreeNode: (
+    slug: string,
+    body: {
+      kind: "section" | "chapter" | "scene";
+      parent_relpath: string;
+      after_id?: string | null;
+      title?: string;
+    }
+  ) =>
+    request<{ node: TreeNode; parent_order: string[] }>(
+      `/api/projects/${encodeSlug(slug)}/tree/nodes`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
 
   renameFolder: (slug: string, folderRelpath: string, title: string) =>
     request<{ folder: Record<string, unknown> }>(

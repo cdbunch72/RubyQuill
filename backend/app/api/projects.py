@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -21,6 +21,7 @@ from app.fs.lock import LockService
 from app.fs.paths import normalize_api_slug, resolve_project
 from app.fs.project import ProjectService
 from app.fs.tree import (
+    create_node,
     load_manuscript_tree,
     reorder_children,
     update_folder_meta,
@@ -74,6 +75,13 @@ class FolderMetaBody(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1)
     header_image: Optional[str] = None
     clear_header_image: bool = False
+
+
+class CreateNodeBody(BaseModel):
+    kind: Literal["section", "chapter", "scene"]
+    parent_relpath: str
+    after_id: Optional[str] = None
+    title: Optional[str] = Field(default=None, min_length=1)
 
 
 class ProjectConfigPatch(BaseModel):
@@ -329,6 +337,24 @@ def reorder(slug: str, body: ReorderBody) -> dict[str, Any]:
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"folder": meta}
+
+
+@router.post("/{slug}/tree/nodes")
+def create_tree_node(slug: str, body: CreateNodeBody) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        result = create_node(
+            project_slug,
+            kind=body.kind,
+            parent_relpath=body.parent_relpath,
+            after_id=body.after_id,
+            title=body.title,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return result
 
 
 @router.patch("/{slug}/tree/folder")
