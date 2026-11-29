@@ -33,6 +33,10 @@ def test_new_project_has_builtin_styles(settings: Settings, monkeypatch) -> None
     styles = project["custom_styles"]
     assert "normal" in styles["paragraph"]
     assert styles["paragraph"]["normal"]["attrs"]["font_family"] == "Source Serif 4"
+    # Sparse: Normal must not force font_weight (breaks Bold cascade)
+    assert "font_weight" not in styles["paragraph"]["normal"]["attrs"]
+    assert "italic" not in styles["paragraph"]["normal"]["attrs"]
+    assert styles["character"]["emphasis"]["export"]["html_tag"] == "span"
     assert "emphasis" in styles["character"]
     assert project["project_fonts"] == []
 

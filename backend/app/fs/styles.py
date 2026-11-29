@@ -11,17 +11,17 @@ def _para(
     *,
     key: str,
     builtin: bool = True,
-    font_family: str = "Source Serif 4",
-    font_size_pt: float = 12,
-    font_weight: int = 400,
-    italic: bool = False,
-    underline: bool = False,
-    line_height: float = 1.75,
-    space_before_em: float = 0,
-    space_after_em: float = 0.85,
-    align: str = "left",
-    indent_em: float = 0,
-    first_line_indent_em: float = 0,
+    font_family: str | None = "Source Serif 4",
+    font_size_pt: float | None = 12,
+    font_weight: int | None = None,
+    italic: bool | None = None,
+    underline: bool | None = None,
+    line_height: float | None = 1.75,
+    space_before_em: float | None = 0,
+    space_after_em: float | None = 0.85,
+    align: str | None = "left",
+    indent_em: float | None = 0,
+    first_line_indent_em: float | None = 0,
     based_on: str | None = None,
     next_style: str | None = "normal",
     docx_style: str | None = None,
@@ -29,24 +29,36 @@ def _para(
     css_class: str | None = None,
     html_tag: str = "p",
 ) -> dict[str, Any]:
+    """Build a paragraph style. ``None`` attrs are omitted (inherit)."""
+    attrs: dict[str, Any] = {}
+    if font_family is not None:
+        attrs["font_family"] = font_family
+    if font_size_pt is not None:
+        attrs["font_size_pt"] = font_size_pt
+    if font_weight is not None:
+        attrs["font_weight"] = font_weight
+    if italic is True:
+        attrs["italic"] = True
+    if underline is True:
+        attrs["underline"] = True
+    if line_height is not None:
+        attrs["line_height"] = line_height
+    if space_before_em is not None:
+        attrs["space_before_em"] = space_before_em
+    if space_after_em is not None:
+        attrs["space_after_em"] = space_after_em
+    if align is not None:
+        attrs["align"] = align
+    if indent_em is not None:
+        attrs["indent_em"] = indent_em
+    if first_line_indent_em is not None:
+        attrs["first_line_indent_em"] = first_line_indent_em
     return {
         "name": name,
         "builtin": builtin,
         "based_on": based_on,
         "next_style": next_style,
-        "attrs": {
-            "font_family": font_family,
-            "font_size_pt": font_size_pt,
-            "font_weight": font_weight,
-            "italic": italic,
-            "underline": underline,
-            "line_height": line_height,
-            "space_before_em": space_before_em,
-            "space_after_em": space_after_em,
-            "align": align,
-            "indent_em": indent_em,
-            "first_line_indent_em": first_line_indent_em,
-        },
+        "attrs": attrs,
         "export": {
             "docx_style": docx_style or name,
             "odt_style": odt_style or name.replace(" ", "_20_"),
@@ -60,18 +72,21 @@ def _char(
     name: str,
     *,
     key: str,
-    italic: bool = False,
-    font_weight: int = 400,
-    underline: bool = False,
+    italic: bool | None = None,
+    font_weight: int | None = None,
+    underline: bool | None = None,
     font_family: str | None = None,
 ) -> dict[str, Any]:
-    attrs: dict[str, Any] = {
-        "font_weight": font_weight,
-        "italic": italic,
-        "underline": underline,
-    }
-    if font_family:
+    """Character style with sparse attrs (only explicit overrides)."""
+    attrs: dict[str, Any] = {}
+    if font_family is not None:
         attrs["font_family"] = font_family
+    if font_weight is not None:
+        attrs["font_weight"] = font_weight
+    if italic is True:
+        attrs["italic"] = True
+    if underline is True:
+        attrs["underline"] = True
     return {
         "name": name,
         "builtin": True,
@@ -90,6 +105,8 @@ def _char(
 def default_custom_styles() -> dict[str, Any]:
     return {
         "paragraph": {
+            # Normal: manuscript base, but no font_weight/italic/underline
+            # so TipTap Bold/Italic marks can cascade.
             "normal": _para("Normal", key="normal", next_style="normal"),
             "heading_1": _para(
                 "Heading 1",
@@ -164,7 +181,7 @@ def migrate_custom_styles(existing: Any) -> dict[str, Any]:
             if key not in bucket or not isinstance(bucket[key], dict):
                 bucket[key] = deepcopy(style)
             else:
-                # Ensure builtin flag and export map exist
+                # Ensure builtin flag and export map exist; do not rewrite user attrs
                 if "builtin" not in bucket[key]:
                     bucket[key]["builtin"] = style["builtin"]
                 if "export" not in bucket[key]:

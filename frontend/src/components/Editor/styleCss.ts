@@ -1,22 +1,62 @@
-import type { CustomStyles, NamedStyle } from "@/api/types";
+import type { CustomStyles, NamedStyle, StyleAttrs } from "@/api/types";
 
+/** Emit CSS only for attrs that are explicitly set (sparse / inherit model). */
 function styleRule(selector: string, style: NamedStyle): string {
-  const a = style.attrs || {};
+  const a: StyleAttrs = style.attrs || {};
   const decls: string[] = [];
-  if (a.font_family) decls.push(`font-family: "${a.font_family}", serif`);
-  if (a.font_size_pt != null) decls.push(`font-size: ${a.font_size_pt}pt`);
-  if (a.font_weight != null) decls.push(`font-weight: ${a.font_weight}`);
-  if (a.italic) decls.push("font-style: italic");
-  if (a.underline) decls.push("text-decoration: underline");
-  if (a.line_height != null) decls.push(`line-height: ${a.line_height}`);
-  if (a.space_before_em != null)
+
+  if (Object.prototype.hasOwnProperty.call(a, "font_family") && a.font_family) {
+    decls.push(`font-family: "${a.font_family}", serif`);
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(a, "font_size_pt") &&
+    a.font_size_pt != null
+  ) {
+    decls.push(`font-size: ${a.font_size_pt}pt`);
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(a, "font_weight") &&
+    a.font_weight != null
+  ) {
+    decls.push(`font-weight: ${a.font_weight}`);
+  }
+  // Booleans: only emit when true (never force normal/unweighted)
+  if (a.italic === true) decls.push("font-style: italic");
+  if (a.underline === true) decls.push("text-decoration: underline");
+  if (
+    Object.prototype.hasOwnProperty.call(a, "line_height") &&
+    a.line_height != null
+  ) {
+    decls.push(`line-height: ${a.line_height}`);
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(a, "space_before_em") &&
+    a.space_before_em != null
+  ) {
     decls.push(`margin-top: ${a.space_before_em}em`);
-  if (a.space_after_em != null)
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(a, "space_after_em") &&
+    a.space_after_em != null
+  ) {
     decls.push(`margin-bottom: ${a.space_after_em}em`);
-  if (a.align) decls.push(`text-align: ${a.align}`);
-  if (a.indent_em != null) decls.push(`margin-left: ${a.indent_em}em`);
-  if (a.first_line_indent_em != null)
+  }
+  if (Object.prototype.hasOwnProperty.call(a, "align") && a.align) {
+    decls.push(`text-align: ${a.align}`);
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(a, "indent_em") &&
+    a.indent_em != null
+  ) {
+    decls.push(`margin-left: ${a.indent_em}em`);
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(a, "first_line_indent_em") &&
+    a.first_line_indent_em != null
+  ) {
     decls.push(`text-indent: ${a.first_line_indent_em}em`);
+  }
+
   if (!decls.length) return "";
   return `${selector} { ${decls.join("; ")}; }`;
 }
@@ -26,7 +66,6 @@ export function buildStylesheet(styles: CustomStyles | undefined): string {
   const rules: string[] = [];
   for (const [id, style] of Object.entries(styles.paragraph || {})) {
     rules.push(styleRule(`.prose-editor [data-rq-style="${id}"]`, style));
-    // Also map heading levels / blockquote without attr for defaults
     if (id === "heading_1")
       rules.push(styleRule(".prose-editor h1:not([data-rq-style])", style));
     if (id === "heading_2")

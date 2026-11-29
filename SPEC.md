@@ -123,15 +123,16 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
 ## 5. Editor Specification (TipTap / ProseMirror)
 
 ### A. Editor Chrome
-* **Fixed toolbar** above the canvas (styles always visible) **and** a TipTap **BubbleMenu** on non-empty selection for quick inline marks.
-* Toolbar groups: **Styles | Inline | Block | Lists | Tables | Insert**.
-* Insert group: Scene Break, Footnote, Comment, Image (shared asset picker).
+* **Fixed toolbar** above the canvas (tabbed: **Home | Lists | Table | Insert**) **and** a TipTap **BubbleMenu** on non-empty selection for quick inline marks.
+* Home: styles, inline marks, align/indent/blockquote. Insert: Scene Break, Footnote, Comment, Image, heading shortcuts.
 
 ### B. Named Styles (`custom_styles` in `rq.project_config.json`)
 Word-like **paragraph** and **character** styles. Built-ins are editable but not deletable; user styles support full CRUD. Manage Styles modal from the styles dropdown.
 
 **Built-in paragraph:** `Normal`, `Heading 1`, `Heading 2`, `Heading 3`, `Block Quote`.  
 **Built-in character:** `Emphasis`, `Strong Emphasis`.
+
+**Sparse attrs (inherit by default):** `attrs` is a patch — only explicitly set keys are applied in the editor CSS. Omitted keys inherit from the cascade / based-on style. Do **not** store `font_weight: 400` or `italic: false` unless the author means to force those values (forcing weight breaks TipTap Bold). New character styles default `export.html_tag` to `span`; paragraph styles default to `p`.
 
 Each style entry:
 
@@ -144,15 +145,10 @@ Each style entry:
   "attrs": {
     "font_family": "Source Serif 4",
     "font_size_pt": 12,
-    "font_weight": 400,
-    "italic": false,
-    "underline": false,
     "line_height": 1.75,
     "space_before_em": 0,
     "space_after_em": 0.85,
-    "align": "left",
-    "indent_em": 0,
-    "first_line_indent_em": 0
+    "align": "left"
   },
   "export": {
     "docx_style": "Normal",

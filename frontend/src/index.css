@@ -17,6 +17,17 @@ body {
   margin: 0 0 0.85em;
 }
 
+/* Marks must win over paragraph styles that set font-weight / font-style */
+.prose-editor strong,
+.prose-editor b {
+  font-weight: 700;
+}
+
+.prose-editor em,
+.prose-editor i {
+  font-style: italic;
+}
+
 .prose-editor hr[data-rq-break="none"] {
   border: none;
   height: 1px;
