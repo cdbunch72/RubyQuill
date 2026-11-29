@@ -23,7 +23,7 @@ python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --app-dir .
 
-# Frontend (terminal 2) — Node 18+
+# Frontend (terminal 2) — Node 20+
 cd frontend
 npm install && npm run dev
 ```
