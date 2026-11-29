@@ -49,6 +49,104 @@ export function encodeSlug(slug: string): string {
     .join("/");
 }
 
+export type RestoreProjectResult = {
+  slug: string;
+  title: string;
+  overwritten: boolean;
+  project: ProjectConfig;
+};
+
+export type RestoreConflict = {
+  title: string;
+  slug: string;
+  warning?: string;
+  path?: string;
+};
+
+export type RestoreOutcome =
+  | { ok: true; result: RestoreProjectResult }
+  | { ok: false; conflict: RestoreConflict; error?: undefined }
+  | { ok: false; conflict?: undefined; error: string };
+
+/** Structured restore used by ProjectHome conflict dialog. */
+export async function tryRestoreProject(
+  file: File,
+  opts?: { confirmOverwrite?: boolean; newTitle?: string }
+): Promise<RestoreOutcome> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append(
+    "confirm_overwrite",
+    opts?.confirmOverwrite ? "true" : "false"
+  );
+  if (opts?.newTitle) form.append("new_title", opts.newTitle);
+  const res = await fetch("/api/projects/restore", {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  });
+  if (res.ok) {
+    const result = (await res.json()) as RestoreProjectResult;
+    return { ok: true, result };
+  }
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* ignore */
+  }
+  const detail =
+    body && typeof body === "object" && body !== null && "detail" in body
+      ? (body as { detail: unknown }).detail
+      : null;
+  if (res.status === 409) {
+    if (
+      detail &&
+      typeof detail === "object" &&
+      detail !== null &&
+      "confirm_overwrite_required" in detail
+    ) {
+      const d = detail as {
+        title?: string;
+        slug?: string;
+        warning?: string;
+        path?: string;
+      };
+      return {
+        ok: false,
+        conflict: {
+          title: String(d.title ?? "Existing project"),
+          slug: String(d.slug ?? ""),
+          warning: d.warning,
+          path: d.path,
+        },
+      };
+    }
+    // new_title collide (FileExistsError) — still surface as rename conflict
+    const message =
+      typeof detail === "string"
+        ? detail
+        : detail != null
+          ? JSON.stringify(detail)
+          : res.statusText || `HTTP ${res.status}`;
+    return {
+      ok: false,
+      conflict: {
+        title: opts?.newTitle?.trim() || "Existing project",
+        slug: "",
+        warning: message,
+      },
+    };
+  }
+  const message =
+    typeof detail === "string"
+      ? detail
+      : detail != null
+        ? JSON.stringify(detail)
+        : res.statusText || `HTTP ${res.status}`;
+  return { ok: false, error: message };
+}
+
 export const api = {
   listProjects: () =>
     request<{ user_id: string; projects: ProjectSummary[] }>("/api/projects"),
@@ -121,38 +219,20 @@ export const api = {
     file: File,
     opts?: { confirmOverwrite?: boolean; newTitle?: string }
   ) => {
-    const form = new FormData();
-    form.append("file", file);
-    form.append(
-      "confirm_overwrite",
-      opts?.confirmOverwrite ? "true" : "false"
-    );
-    if (opts?.newTitle) form.append("new_title", opts.newTitle);
-    const res = await fetch("/api/projects/restore", {
-      method: "POST",
-      credentials: "include",
-      body: form,
-    });
-    if (!res.ok) {
-      let detail = res.statusText;
-      try {
-        const body = await res.json();
-        detail =
-          typeof body.detail === "string"
-            ? body.detail
-            : JSON.stringify(body.detail ?? body);
-      } catch {
-        /* ignore */
-      }
-      throw new Error(detail || `HTTP ${res.status}`);
+    const outcome = await tryRestoreProject(file, opts);
+    if (outcome.ok) return outcome.result;
+    if (outcome.conflict) {
+      const c = outcome.conflict;
+      throw new Error(
+        c.warning ||
+          `Project already exists${c.title ? `: ${c.title}` : ""} (${c.slug})`
+      );
     }
-    return res.json() as Promise<{
-      slug: string;
-      title: string;
-      overwritten: boolean;
-      project: ProjectConfig;
-    }>;
+    throw new Error(outcome.error || "Restore failed");
   },
+
+  /** Structured restore for home UX (409 conflict vs success). */
+  tryRestoreProject,
 
   getScene: (slug: string, sceneId: string) =>
     request<SceneDocument>(

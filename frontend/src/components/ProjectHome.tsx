@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "@/api/client";
+import * as Dialog from "@radix-ui/react-dialog";
+import { api, tryRestoreProject } from "@/api/client";
 import type { OpenProjectResult, ProjectSummary } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { getTabId, patchAppSession } from "@/lib/session";
@@ -12,12 +13,21 @@ type Props = {
   }) => void;
 };
 
+type ConflictState = {
+  file: File;
+  title: string;
+  slug: string;
+  renameDraft: string;
+};
+
 export function ProjectHome({ onOpened }: Props) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
-  const [title, setTitle] = useState("Untitled Manuscript");
+  const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState<ConflictState | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = async () => {
     const res = await api.listProjects();
@@ -27,6 +37,12 @@ export function ProjectHome({ onOpened }: Props) {
   useEffect(() => {
     void refresh().catch((e: Error) => setError(e.message));
   }, []);
+
+  useEffect(() => {
+    if (!conflict) return;
+    const t = window.setTimeout(() => renameInputRef.current?.focus(), 0);
+    return () => window.clearTimeout(t);
+  }, [conflict]);
 
   const open = async (slug: string, projectTitle: string) => {
     setBusy(true);
@@ -44,12 +60,15 @@ export function ProjectHome({ onOpened }: Props) {
   };
 
   const create = async () => {
+    const cleaned = title.trim();
+    if (!cleaned) {
+      setError("Enter a project title");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const { project } = await api.createProject(
-        title.trim() || "Untitled Manuscript"
-      );
+      const { project } = await api.createProject(cleaned);
       const tabId = getTabId();
       const result = await api.openProject(project.slug, undefined, tabId);
       await patchAppSession({
@@ -113,58 +132,100 @@ export function ProjectHome({ onOpened }: Props) {
     }
   };
 
+  const finishRestore = async (result: {
+    slug: string;
+    title: string;
+  }) => {
+    setConflict(null);
+    await refresh();
+    await open(result.slug, result.title);
+  };
+
   const onRestoreFile = async (file: File) => {
     setBusy(true);
     setError(null);
     try {
-      const asNew = window.confirm(
-        "Restore as a new project? OK = new title, Cancel = overwrite existing if present."
+      const fieldTitle = title.trim();
+      const outcome = await tryRestoreProject(
+        file,
+        fieldTitle ? { newTitle: fieldTitle } : undefined
       );
-      let newTitle: string | undefined;
-      if (asNew) {
-        const t = window.prompt("Title for restored project");
-        if (!t?.trim()) {
-          setBusy(false);
-          return;
-        }
-        newTitle = t.trim();
+      if (outcome.ok) {
+        await finishRestore(outcome.result);
+        return;
       }
-      const result = await api.restoreProject(file, {
-        confirmOverwrite: !asNew,
-        newTitle,
-      });
-      await refresh();
-      if (
-        window.confirm(
-          `Restored “${result.title}”. Open it now?`
-        )
-      ) {
-        await open(result.slug, result.title);
+      if (outcome.conflict) {
+        const base = outcome.conflict.title || "Restored project";
+        setConflict({
+          file,
+          title: outcome.conflict.title,
+          slug: outcome.conflict.slug,
+          renameDraft: `${base} (restored)`,
+        });
+        return;
       }
+      setError(outcome.error || "Restore failed");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (msg.includes("confirm_overwrite") || msg.includes("already exists")) {
-        if (
-          window.confirm(
-            "Project already exists. Overwrite with this backup?"
-          )
-        ) {
-          try {
-            const result = await api.restoreProject(file, {
-              confirmOverwrite: true,
-            });
-            await refresh();
-            if (window.confirm(`Restored “${result.title}”. Open it now?`)) {
-              await open(result.slug, result.title);
-            }
-            return;
-          } catch (e2) {
-            setError(e2 instanceof Error ? e2.message : String(e2));
-            return;
-          }
-        }
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const conflictOverwrite = async () => {
+    if (!conflict) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await tryRestoreProject(conflict.file, {
+        confirmOverwrite: true,
+      });
+      if (outcome.ok) {
+        await finishRestore(outcome.result);
+        return;
       }
-      setError(msg);
+      setError(outcome.error || "Overwrite failed");
+      setConflict(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setConflict(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const conflictRename = async () => {
+    if (!conflict) return;
+    const newTitle = conflict.renameDraft.trim();
+    if (!newTitle) {
+      setError("Enter a project title");
+      renameInputRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const outcome = await tryRestoreProject(conflict.file, { newTitle });
+      if (outcome.ok) {
+        await finishRestore(outcome.result);
+        return;
+      }
+      if (outcome.conflict) {
+        const base = outcome.conflict.title || newTitle;
+        setConflict({
+          file: conflict.file,
+          title: outcome.conflict.title,
+          slug: outcome.conflict.slug,
+          renameDraft: `${base} (restored)`,
+        });
+        setError("That title is also taken — choose another.");
+        return;
+      }
+      setError(outcome.error || "Restore failed");
+      setConflict(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setConflict(null);
     } finally {
       setBusy(false);
     }
@@ -183,32 +244,9 @@ export function ProjectHome({ onOpened }: Props) {
         </div>
 
         <section className="space-y-3 rounded-lg border border-ink-200 bg-paper p-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-500">
-              Projects
-            </h2>
-            <div className="flex gap-1">
-              <input
-                ref={restoreInputRef}
-                type="file"
-                accept=".rquill,application/zip"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  e.target.value = "";
-                  if (f) void onRestoreFile(f);
-                }}
-              />
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => restoreInputRef.current?.click()}
-              >
-                Restore…
-              </Button>
-            </div>
-          </div>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+            Projects
+          </h2>
           {projects.length === 0 ? (
             <p className="text-sm text-ink-500">No projects yet.</p>
           ) : (
@@ -264,11 +302,35 @@ export function ProjectHome({ onOpened }: Props) {
             className="w-full rounded-md border border-ink-200 bg-paper px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ink-300"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Manuscript title"
+            placeholder="My Novel"
+            disabled={busy}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void create();
+            }}
           />
-          <Button disabled={busy} onClick={() => void create()}>
-            Create & open
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => void create()}>
+              Create & open
+            </Button>
+            <input
+              ref={restoreInputRef}
+              type="file"
+              accept=".rquill,application/zip"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void onRestoreFile(f);
+              }}
+            />
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => restoreInputRef.current?.click()}
+            >
+              Restore…
+            </Button>
+          </div>
         </section>
 
         {error && (
@@ -277,6 +339,71 @@ export function ProjectHome({ onOpened }: Props) {
           </p>
         )}
       </div>
+
+      <Dialog.Root
+        open={conflict !== null}
+        onOpenChange={(open) => {
+          if (!open && !busy) setConflict(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/40" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(24rem,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-ink-200 bg-paper p-4 shadow-lg">
+            <Dialog.Title className="font-display text-lg text-ink-900">
+              Project already exists
+            </Dialog.Title>
+            <Dialog.Description className="mt-2 text-sm text-ink-500">
+              {conflict
+                ? `“${conflict.title}” (${conflict.slug || "same slug"}) is already on disk. Overwrite it, restore under a new title, or cancel.`
+                : null}
+            </Dialog.Description>
+            <label className="mt-4 block text-xs font-medium text-ink-500">
+              New title
+              <input
+                ref={renameInputRef}
+                className="mt-1 w-full rounded-md border border-ink-200 bg-paper px-3 py-2 text-sm text-ink-900 outline-none focus:ring-2 focus:ring-ink-300"
+                value={conflict?.renameDraft ?? ""}
+                disabled={busy}
+                onChange={(e) =>
+                  setConflict((prev) =>
+                    prev ? { ...prev, renameDraft: e.target.value } : prev
+                  )
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void conflictRename();
+                }}
+              />
+            </label>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setConflict(null)}
+              >
+                Cancel
+              </Button>
+              {conflict?.slug ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void conflictOverwrite()}
+                >
+                  Yes
+                </Button>
+              ) : null}
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => void conflictRename()}
+              >
+                Rename
+              </Button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }
