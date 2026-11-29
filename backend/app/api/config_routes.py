@@ -3,21 +3,29 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Union
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.app_config import load_app_config, update_app_config
 from app.config import reload_settings
+from app.duration import DurationError
 
 router = APIRouter(prefix="/api/config", tags=["config"])
+
+DurationValue = Union[str, int]
 
 
 class UpdateConfigBody(BaseModel):
     projects_dir: Optional[str] = None
-    lock_stale_seconds: Optional[int] = Field(default=None, ge=60)
+    lock_stale: Optional[DurationValue] = None
+    session_cookie_max_age: Optional[DurationValue] = None
+    session_store_ttl: Optional[DurationValue] = None
+    git_auto_commit: Optional[DurationValue] = None
     wal_checkpoint_interval_seconds: Optional[int] = Field(default=None, ge=5)
+    # Legacy aliases (still accepted)
+    lock_stale_seconds: Optional[int] = Field(default=None, ge=60)
     git_auto_commit_interval_seconds: Optional[int] = Field(default=None, ge=60)
 
 
@@ -34,6 +42,8 @@ def put_config(body: UpdateConfigBody) -> dict[str, Any]:
         updates["projects_dir"] = str(Path(updates["projects_dir"]).expanduser())
     try:
         cfg = update_app_config(updates)
+    except DurationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
     reload_settings()

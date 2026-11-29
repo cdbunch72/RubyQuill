@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from app.app_config import APP_NAME, xdg_data_home
 from app.auth import get_current_user
+from app.config import get_settings
 from app.fs.atomic import atomic_write_text
 from app.uuid7 import uuid7_str
 
@@ -28,6 +29,53 @@ def session_path(session_id: str) -> Path:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _parse_iso(value: str) -> Optional[datetime]:
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def purge_expired_sessions(
+    *,
+    ttl_seconds: Optional[int] = None,
+    keep_session_id: Optional[str] = None,
+) -> int:
+    """Delete session store files older than TTL. Returns number removed."""
+    ttl = (
+        ttl_seconds
+        if ttl_seconds is not None
+        else get_settings().session_store_ttl_seconds
+    )
+    now = datetime.now(timezone.utc)
+    removed = 0
+    root = sessions_root()
+    for path in root.glob("*.json"):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            path.unlink(missing_ok=True)
+            removed += 1
+            continue
+        sid = str(data.get("session_id") or path.stem)
+        if keep_session_id and sid == keep_session_id:
+            continue
+        last = _parse_iso(str(data.get("last_seen_at") or ""))
+        if last is None:
+            path.unlink(missing_ok=True)
+            removed += 1
+            continue
+        age = (now - last).total_seconds()
+        if age > ttl:
+            path.unlink(missing_ok=True)
+            removed += 1
+    return removed
 
 
 def read_session(session_id: str) -> Optional[dict[str, Any]]:
@@ -52,7 +100,11 @@ def ensure_session(
     *,
     user_id: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Return existing session or create a new one; refresh last_seen_at."""
+    """Return existing session or create a new one; refresh last_seen_at.
+
+    Lazily garbage-collects expired session store files.
+    """
+    purge_expired_sessions(keep_session_id=session_id)
     user = user_id or get_current_user()["id"]
     now = _now_iso()
     if session_id:

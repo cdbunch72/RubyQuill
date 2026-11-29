@@ -36,9 +36,11 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
     save_app_config(
         {
             "projects_dir": str(projects),
-            "lock_stale_seconds": 1800,
+            "lock_stale": "30m",
+            "session_cookie_max_age": "30d",
+            "session_store_ttl": "5w",
+            "git_auto_commit": "10m",
             "wal_checkpoint_interval_seconds": 30,
-            "git_auto_commit_interval_seconds": 600,
         }
     )
 
@@ -47,6 +49,8 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         lock_stale_seconds=1800,
         wal_checkpoint_interval_seconds=30,
         git_auto_commit_interval_seconds=600,
+        session_cookie_max_age_seconds=30 * 24 * 3600,
+        session_store_ttl_seconds=5 * 7 * 24 * 3600,
     )
 
     def _get() -> Settings:
@@ -57,6 +61,7 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         "app.fs.paths",
         "app.fs.project",
         "app.fs.lock",
+        "app.fs.sessions",
         "app.fs.wal",
         "app.fs.scenes",
         "app.fs.gitops",
@@ -65,6 +70,7 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         "app.api.projects",
         "app.api.scenes",
         "app.api.config_routes",
+        "app.api.session_routes",
     ]
     for mod_name in modules:
         mod = sys.modules.get(mod_name)

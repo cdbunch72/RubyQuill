@@ -27,7 +27,12 @@
 ### App-wide config (XDG)
 * **TOML:** `$XDG_CONFIG_HOME/RubyQuill/config.toml` (fallback `~/.config/RubyQuill/config.toml`).
 * Key setting: `projects_dir` (default `$XDG_DATA_HOME/RubyQuill`, fallback `~/.local/share/RubyQuill`).
-* Also: `lock_stale_seconds` (default **1800** / 30 minutes), WAL/git intervals.
+* **Durations** (shared parser; bare seconds or `30m` / `12h` / `7d` / `2w` / `1y`; **max 1y = 365d**). First-run TOML comments defaults out:
+  * `lock_stale` default **`30m`** (edit lock abandoned without heartbeat)
+  * `session_cookie_max_age` default **`30d`** (`rq_session` cookie)
+  * `session_store_ttl` default **`5w`** (GC XDG session JSON when `last_seen_at` older)
+  * `git_auto_commit` default **`10m`**
+  * `wal_checkpoint_interval_seconds` default **30** (plain seconds; not duration-parsed)
 
 ### Project directories
 Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of the title (`urllib.parse.quote(title, safe="")`), so `"My Novel"` → `My%20Novel` and `"My_Novel"` → `My_Novel` are distinct. API routes use the slug. An internal UUIDv7 `id` is stored in project config for future use.
@@ -96,8 +101,8 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
 ## 4. Crash-Proof Storage, WAL, Git & Locking Pipeline
 
 ### A. App session + exclusive tab lock (`.rq.lock`)
-* **App-wide session store** under `$XDG_DATA_HOME/RubyQuill/sessions/<session_id>.json` (payload: `session_id`, `user_id`, `created_at`, `last_seen_at`, optional `active_tab_id` / `open_project_slug`). Browser cookie `rq_session` (HttpOnly, SameSite=Lax) identifies the browser; each tab keeps a distinct `tab_id` in `sessionStorage`.
-* `GET`/`POST` `/api/session` ensures the cookie + store file; `PATCH` refreshes `last_seen_at` and optional tab/project fields.
+* **App-wide session store** under `$XDG_DATA_HOME/RubyQuill/sessions/<session_id>.json` (payload: `session_id`, `user_id`, `created_at`, `last_seen_at`, optional `active_tab_id` / `open_project_slug`). Browser cookie `rq_session` (HttpOnly, SameSite=Lax, `max_age` from `session_cookie_max_age`) identifies the browser; each tab keeps a distinct `tab_id` in `sessionStorage`. Cookie lifetime is independent of lock stale.
+* `GET`/`POST` `/api/session` ensures the cookie + store file and lazily GC’s store files older than `session_store_ttl`; `PATCH` refreshes `last_seen_at` and optional tab/project fields.
 * On project open, the backend verifies `.rq.lock`.
 * Lock payload: `{"user_id": "local_admin", "session_id": "<uuid7>", "tab_id": "<uuid>", "acquired_at": "<iso8601>", "heartbeat_at": "<iso8601>"}`.
 * **One writer only** — lock ownership is by `tab_id`. Same-tab reload (same `sessionStorage` id) resumes write; a second tab opens **Read-Only** with `"Force Acquire Lock"`. Heartbeat / WS `hello` send `{ session_id, tab_id }`.

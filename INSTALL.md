@@ -142,23 +142,30 @@ App-wide settings live in TOML (created automatically on first backend start):
 | `$XDG_CONFIG_HOME/RubyQuill/config.toml` | App config (fallback `~/.config/RubyQuill/config.toml`) |
 | `$XDG_DATA_HOME/RubyQuill/` | Default projects directory (fallback `~/.local/share/RubyQuill/`) |
 
-Example `config.toml`:
+Example first-run `config.toml` (duration defaults are commented out — uncomment to override):
 
 ```toml
 projects_dir = "/home/you/.local/share/RubyQuill"
-lock_stale_seconds = 1800
-wal_checkpoint_interval_seconds = 30
-git_auto_commit_interval_seconds = 600
+
+# Durations: seconds, or 30m / 12h / 7d / 2w / 1y (max 1y = 365d)
+# lock_stale = "30m"
+# session_cookie_max_age = "30d"
+# session_store_ttl = "5w"
+# git_auto_commit = "10m"
+
+# wal_checkpoint_interval_seconds = 30
 ```
 
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `projects_dir` | `$XDG_DATA_HOME/RubyQuill` | Where manuscript folders live |
-| `lock_stale_seconds` | `1800` (30 min) | When a session lock is considered abandoned |
-| `wal_checkpoint_interval_seconds` | `30` | How often dirty scenes flush HTML to disk |
-| `git_auto_commit_interval_seconds` | `600` (10 min) | Periodic git auto-checkpoint interval |
+| `lock_stale` | `30m` | When a project edit lock is considered abandoned |
+| `session_cookie_max_age` | `30d` | Browser `rq_session` cookie lifetime (independent of lock) |
+| `session_store_ttl` | `5w` | Delete idle XDG session store files |
+| `git_auto_commit` | `10m` | Periodic git auto-checkpoint interval |
+| `wal_checkpoint_interval_seconds` | `30` | How often dirty scenes flush HTML to disk (plain seconds) |
 
-You can also change these via `GET` / `PUT` `/api/config` (see the docs UI).
+Durations accept bare seconds or `m` / `h` / `d` / `w` / `1y` (365d max). You can also change these via `GET` / `PUT` `/api/config` (see the docs UI).
 
 Projects are stored as directories under `projects_dir`, named with a **URL-encoded slug** of the title (e.g. `My Novel` → `My%20Novel`).
 

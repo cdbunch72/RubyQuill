@@ -5,8 +5,9 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
+from app.config import get_settings
 from app.fs.sessions import COOKIE_NAME, ensure_session, touch_session
 
 router = APIRouter(prefix="/api/session", tags=["session"])
@@ -19,13 +20,14 @@ class SessionTouchBody(BaseModel):
 
 
 def _set_cookie(response: Response, session_id: str) -> None:
+    max_age = get_settings().session_cookie_max_age_seconds
     response.set_cookie(
         key=COOKIE_NAME,
         value=session_id,
         httponly=True,
         samesite="lax",
         path="/",
-        max_age=60 * 60 * 24 * 365,
+        max_age=max_age,
     )
 
 

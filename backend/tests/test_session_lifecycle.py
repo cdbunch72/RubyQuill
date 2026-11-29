@@ -13,7 +13,13 @@ from app.fs.backup_restore import backup_project, restore_project
 from app.fs.lock import LockService
 from app.fs.paths import PROJECT_CONFIG_NAME
 from app.fs.project import ProjectService, create_project_layout
-from app.fs.sessions import COOKIE_NAME, read_session, session_path
+from app.fs.sessions import (
+    COOKIE_NAME,
+    purge_expired_sessions,
+    read_session,
+    session_path,
+    write_session,
+)
 from app.main import app
 
 
@@ -28,9 +34,11 @@ def _patch_settings(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None
         "app.fs.paths",
         "app.fs.project",
         "app.fs.lock",
+        "app.fs.sessions",
         "app.fs.backup_restore",
         "app.main",
         "app.api.projects",
+        "app.api.session_routes",
     ):
         mod = sys.modules.get(mod_name)
         if mod is not None and hasattr(mod, "get_settings"):
@@ -81,6 +89,56 @@ def test_session_patch_tab_and_project(
 
     cleared = client.patch("/api/session", json={"clear_project": True})
     assert cleared.json()["session"]["open_project_slug"] is None
+
+
+def test_session_store_gc_by_ttl(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+):
+    _patch_settings(settings, monkeypatch)
+    from datetime import datetime, timedelta, timezone
+
+    stale_id = "stale-session-id"
+    write_session(
+        {
+            "session_id": stale_id,
+            "user_id": "local_admin",
+            "created_at": "2020-01-01T00:00:00+00:00",
+            "last_seen_at": (
+                datetime.now(timezone.utc) - timedelta(weeks=6)
+            )
+            .replace(microsecond=0)
+            .isoformat(),
+            "active_tab_id": None,
+            "open_project_slug": None,
+        }
+    )
+    assert session_path(stale_id).is_file()
+    removed = purge_expired_sessions(ttl_seconds=settings.session_store_ttl_seconds)
+    assert removed >= 1
+    assert not session_path(stale_id).is_file()
+
+
+def test_config_duration_put(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+):
+    _patch_settings(settings, monkeypatch)
+    client = TestClient(app)
+    put = client.put(
+        "/api/config",
+        json={
+            "lock_stale": "45m",
+            "session_cookie_max_age": "14d",
+            "session_store_ttl": "5w",
+            "git_auto_commit": "15m",
+            "projects_dir": str(settings.projects_dir),
+        },
+    )
+    assert put.status_code == 200
+    cfg = put.json()["config"]
+    assert cfg["lock_stale_seconds"] == 45 * 60
+    assert cfg["session_cookie_max_age_seconds"] == 14 * 24 * 3600
+    assert cfg["session_store_ttl_seconds"] == 5 * 7 * 24 * 3600
+    assert cfg["git_auto_commit_interval_seconds"] == 15 * 60
 
 
 def test_two_tabs_second_readonly_same_tab_resumes(

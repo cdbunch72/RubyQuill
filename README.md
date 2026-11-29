@@ -41,7 +41,7 @@ cd backend && source .venv/bin/activate && pytest -q
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET/PUT | `/api/config` | Read/update app TOML (`projects_dir`, lock timeout, …) |
+| GET/PUT | `/api/config` | Read/update app TOML (`projects_dir`, `lock_stale`, session cookie/TTL, `git_auto_commit`, …) |
 | GET | `/api/health` | Liveness |
 | GET/POST/PATCH | `/api/session` | App-wide session cookie (`rq_session`) + XDG store / tab + open project |
 | GET/POST | `/api/projects` | List / create projects (slug = URL-encoded title) |

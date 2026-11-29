@@ -27,10 +27,12 @@ def test_config_get_put(settings: Settings, monkeypatch):
 
     put = client.put(
         "/api/config",
-        json={"lock_stale_seconds": 1800, "projects_dir": str(settings.projects_dir)},
+        json={"lock_stale": "30m", "projects_dir": str(settings.projects_dir)},
     )
     assert put.status_code == 200
-    assert put.json()["config"]["projects_dir"] == str(settings.projects_dir)
+    body = put.json()["config"]
+    assert body["projects_dir"] == str(settings.projects_dir)
+    assert body["lock_stale_seconds"] == 1800
 
 
 def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
