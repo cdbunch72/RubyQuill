@@ -69,7 +69,56 @@ npm run dev
 - App: http://127.0.0.1:5173  
 - Vite proxies `/api` and `/ws` to `http://127.0.0.1:8000`
 
-Keep the backend running while you use the UI.
+Keep the backend running while you use the UI. The committed [`frontend/vite.config.ts`](./frontend/vite.config.ts) binds to **localhost only**.
+
+### LAN / remote browser access (optional)
+
+To open the UI from another machine on your internal network, leave the backend on loopback and expose only the Vite dev server.
+
+**One-shot (no config change):**
+
+```bash
+cd frontend
+npm run dev -- --host
+```
+
+Vite listens on `0.0.0.0:5173`. On the server, note the printed **Network** URL (or use `http://<server-hostname-or-ip>:5173` from another host). `/api` and `/ws` still proxy to `http://127.0.0.1:8000` on the server, so same-origin works without widening backend CORS.
+
+**Local config override** (if you prefer not to pass flags). In `frontend/vite.config.ts`, under `server`, add `host: true` — do **not** commit that change unless your team wants LAN as the default:
+
+```ts
+server: {
+  host: true, // listen on LAN (0.0.0.0)
+  port: 5173,
+  proxy: {
+    "/api": "http://127.0.0.1:8000",
+    "/ws": {
+      target: "ws://127.0.0.1:8000",
+      ws: true,
+    },
+  },
+},
+```
+
+If hot-reload / module loads fail from a remote browser, pin HMR to the address clients use:
+
+```ts
+server: {
+  host: true,
+  port: 5173,
+  hmr: {
+    host: "<server-hostname-or-ip>",
+    clientPort: 5173,
+  },
+  // …proxy unchanged…
+},
+```
+
+Notes:
+
+- Keep uvicorn on `127.0.0.1:8000` (default). Do not bind the API to the LAN unless you intend to expose it.
+- Allow inbound **TCP 5173** on the host firewall if needed.
+- Prefer the LAN hostname/IP in the browser; SSH port-forwarding is unnecessary when the network can reach the host directly.
 
 ### Production-style build (optional)
 
@@ -79,7 +128,7 @@ npm run build
 npm run preview   # serves dist on :4173; still needs the backend on :8000
 ```
 
-CORS already allows `localhost` / `127.0.0.1` on ports **5173** and **4173**.
+CORS already allows `localhost` / `127.0.0.1` on ports **5173** and **4173**. LAN use through the Vite proxy does not need extra CORS origins.
 
 ---
 
@@ -142,6 +191,8 @@ Archives must contain `rq.project_config.json`.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Frontend shows API / network errors | Backend not running or wrong port | Start uvicorn on `:8000`; confirm http://127.0.0.1:8000/api/health |
+| Blank page / failed dynamic import from another machine | Vite still localhost-only, or HMR host mismatch | Use `npm run dev -- --host`; open `http://<server-ip>:5173`; set `server.hmr.host` if needed (see [LAN access](#lan--remote-browser-access-optional)) |
+| Cannot reach :5173 from LAN | Firewall or wrong interface | Allow TCP 5173; confirm Vite printed a Network URL |
 | `git` / project create fails | Git not on `PATH` | Install Git and retry |
 | Port 5173 or 8000 in use | Another process bound | Stop the other process, or change Vite/uvicorn ports (update CORS if you change frontend origin) |
 | Stuck read-only | Another session holds the lock | Use **Force Acquire Lock**, wait for stale timeout, or delete `.rq.lock` only if you know no other writer is active |
