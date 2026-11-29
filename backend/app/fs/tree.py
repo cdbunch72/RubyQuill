@@ -75,6 +75,16 @@ def reorder_children(folder_dir: Path, order: list[str]) -> dict[str, Any]:
     return meta
 
 
+def update_folder_title(folder_dir: Path, title: str) -> dict[str, Any]:
+    meta = _read_folder(folder_dir / "_folder.json")
+    cleaned = title.strip()
+    if not cleaned:
+        raise ValueError("title must not be empty")
+    meta["title"] = cleaned
+    write_folder_meta(folder_dir, meta)
+    return meta
+
+
 def _load_sections(manuscript: Path, order: list[str]) -> list[FolderNode]:
     nodes: list[FolderNode] = []
     for section_id in order:

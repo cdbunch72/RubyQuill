@@ -92,6 +92,14 @@ def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
     assert meta.json()["meta"]["status"] == "revised"
     assert meta.json()["meta"]["pov"] == "Vaelen"
 
+    section_path = f"manuscript/{section['id']}"
+    renamed = client.patch(
+        f"/api/projects/{slug}/tree/folder",
+        json={"folder_relpath": section_path, "title": "Part Alpha"},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["folder"]["title"] == "Part Alpha"
+
     backed_up = client.get(f"/api/projects/{slug}/backup")
     assert backed_up.status_code == 200
     assert backed_up.headers["content-type"].startswith("application/zip")

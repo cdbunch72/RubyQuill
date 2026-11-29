@@ -61,6 +61,16 @@ function updateSceneTitle(node: TreeNode, sceneId: string, title: string): TreeN
   };
 }
 
+function updateNodeTitle(node: TreeNode, id: string, title: string): TreeNode {
+  if (node.id === id) {
+    return { ...node, title };
+  }
+  return {
+    ...node,
+    children: (node.children ?? []).map((c) => updateNodeTitle(c, id, title)),
+  };
+}
+
 export function IdeShell({
   slug,
   title,
@@ -238,6 +248,31 @@ export function IdeShell({
     [slug]
   );
 
+  const onRenameNode = useCallback(
+    async (
+      kind: "section" | "chapter" | "scene",
+      id: string,
+      folderRelpath: string,
+      title: string
+    ) => {
+      if (readOnly) return;
+      if (kind === "scene") {
+        const res = await api.patchSceneMeta(slug, id, { title });
+        setTree((prev) => updateNodeTitle(prev, id, res.meta.title));
+        setScene((prev) =>
+          prev && prev.id === id
+            ? { ...prev, meta: res.meta, title: res.meta.title }
+            : prev
+        );
+        return;
+      }
+      const res = await api.renameFolder(slug, folderRelpath, title);
+      const nextTitle = String(res.folder.title ?? title);
+      setTree((prev) => updateNodeTitle(prev, id, nextTitle));
+    },
+    [slug, readOnly]
+  );
+
   const onSaveMeta = useCallback(
     async (patch: Partial<SceneMeta>) => {
       if (!sceneId) return;
@@ -371,8 +406,10 @@ export function IdeShell({
           <Binder
             tree={tree}
             selectedSceneId={sceneId}
+            readOnly={readOnly}
             onSelectScene={(id) => void selectScene(id)}
             onReorder={onReorder}
+            onRenameNode={onRenameNode}
           />
         </Panel>
         <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />

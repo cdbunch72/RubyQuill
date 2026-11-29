@@ -111,6 +111,15 @@ export const api = {
       body: JSON.stringify({ folder_relpath: folderRelpath, order }),
     }),
 
+  renameFolder: (slug: string, folderRelpath: string, title: string) =>
+    request<{ folder: Record<string, unknown> }>(
+      `/api/projects/${encodeSlug(slug)}/tree/folder`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ folder_relpath: folderRelpath, title }),
+      }
+    ),
+
   patchSceneMeta: (
     slug: string,
     sceneId: string,

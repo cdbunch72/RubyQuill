@@ -20,7 +20,7 @@ from app.fs.backup_restore import (
 from app.fs.lock import LockService
 from app.fs.paths import normalize_api_slug, resolve_project
 from app.fs.project import ProjectService
-from app.fs.tree import load_manuscript_tree, reorder_children
+from app.fs.tree import load_manuscript_tree, reorder_children, update_folder_title
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -48,6 +48,11 @@ class ReleaseLockBody(BaseModel):
 class ReorderBody(BaseModel):
     folder_relpath: str
     order: list[str]
+
+
+class FolderMetaBody(BaseModel):
+    folder_relpath: str
+    title: str = Field(min_length=1)
 
 
 class CommitBody(BaseModel):
@@ -213,6 +218,22 @@ def reorder(slug: str, body: ReorderBody) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid folder path")
     try:
         meta = reorder_children(folder, body.order)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"folder": meta}
+
+
+@router.patch("/{slug}/tree/folder")
+def patch_folder(slug: str, body: FolderMetaBody) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    root = resolve_project(project_slug)
+    folder = (root / body.folder_relpath).resolve()
+    if not str(folder).startswith(str(root.resolve())):
+        raise HTTPException(status_code=400, detail="Invalid folder path")
+    if not folder.is_dir():
+        raise HTTPException(status_code=404, detail="Folder not found")
+    try:
+        meta = update_folder_title(folder, body.title)
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"folder": meta}
