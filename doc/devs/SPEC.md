@@ -1,0 +1,292 @@
+# RubyQuill — On-Disk Layout & File Formats
+
+**Publisher:** Gemstone Software (`gemstone.software`)  
+**Backup archive extension:** `.rquill` (standard zip of a project directory)
+
+This document is the canonical reference for paths, file naming, and on-disk JSON/HTML shapes. Runtime behavior lives in [`ARCHITECTURE.md`](./ARCHITECTURE.md); HTTP/WebSocket contracts in [`API.md`](./API.md).
+
+---
+
+## 1. App-wide config (XDG)
+
+| Path | Purpose |
+|------|---------|
+| `$XDG_CONFIG_HOME/RubyQuill/config.toml` | App config (fallback `~/.config/RubyQuill/config.toml`) |
+| `$XDG_DATA_HOME/RubyQuill/` | Default `projects_dir` (fallback `~/.local/share/RubyQuill/`) |
+| `$XDG_DATA_HOME/RubyQuill/sessions/<session_id>.json` | App-wide session store files |
+
+### `config.toml` keys
+
+Durations use a shared parser: bare seconds or `30m` / `12h` / `7d` / `2w` / `1y` (**max 1y = 365d**). First-run TOML comments defaults out.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `projects_dir` | `$XDG_DATA_HOME/RubyQuill` | Where project folders live |
+| `lock_stale` | `30m` | Edit lock abandoned without heartbeat |
+| `session_cookie_max_age` | `30d` | Browser `rq_session` cookie lifetime |
+| `session_store_ttl` | `5w` | GC session JSON when `last_seen_at` older |
+| `git_auto_commit` | `10m` | Periodic git auto-checkpoint interval |
+| `wal_checkpoint_interval_seconds` | `30` | Dirty-scene HTML flush interval (plain seconds; not duration-parsed) |
+
+### Session store payload
+
+```json
+{
+  "session_id": "<uuid7>",
+  "user_id": "local_admin",
+  "created_at": "<iso8601>",
+  "last_seen_at": "<iso8601>",
+  "active_tab_id": "<uuid>",
+  "open_project_slug": "My%20Novel"
+}
+```
+
+`active_tab_id` and `open_project_slug` are optional.
+
+---
+
+## 2. Project addressing
+
+Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of the title (`urllib.parse.quote(title, safe="")`):
+
+- `"My Novel"` → `My%20Novel`
+- `"My_Novel"` → `My_Novel` (distinct from the above)
+
+API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config.json` for future use.
+
+---
+
+## 3. Project directory tree
+
+```text
+~/.local/share/RubyQuill/My%20Novel/
+├── .git/
+├── .rq.lock                        # Active tab lock file
+├── rq.project_config.json          # Project settings, styles, fonts, compile targets
+├── _wal/
+│   └── 0195f8a2-7c4b-7...ndjson    # Append-only ProseMirror Step WAL per scene
+├── _trash/                         # Soft-deleted scenes and lore cards (never hard-unlink)
+│   └── _folder.json
+├── _spell/
+│   └── project.dic                 # Hunspell-style custom word list (one word per line)
+├── manuscript/                     # Section → Chapter → Scene
+│   ├── _folder.json                # Root ordering of Sections
+│   └── 0195f8a1-.../               # Section folder
+│       ├── _folder.json
+│       └── 0195f8a2-.../           # Chapter folder
+│           ├── _folder.json
+│           ├── 0195f8a3-....html   # Scene HTML (UUIDv7 named)
+│           └── 0195f8a3-....json   # Scene sidecar metadata
+├── story_bible/
+│   ├── characters/                 # <uuid7>.json (+ optional .html notes)
+│   ├── locations/
+│   └── lore/
+├── front_matter/
+│   ├── default/
+│   └── variations/
+├── back_matter/
+│   ├── default/
+│   └── variations/
+└── assets/
+    ├── images/
+    └── fonts/                      # Project-added Google Fonts (WOFF2)
+```
+
+---
+
+## 4. File format rules
+
+1. **UUIDv7 naming:** Every scene, folder, lore card, and WAL checkpoint id uses time-ordered UUIDv7 (`0195…`). Renaming a scene or moving it across chapters never renames the underlying file. Project folders use URL-encoded title slugs (not UUIDs).
+2. **Scene HTML header & pretty printing:** Every scene `.html` starts with:
+   ```html
+   <!-- rq:scene id="0195f8a3-..." title="The Ambush" meta="0195f8a3-....json" -->
+   ```
+   Block elements (`<p>`, `<blockquote>`, `<hr>`, `<aside>`) **must** be serialized one per line on save so `git diff` operates cleanly at the paragraph level.
+3. **Named styles in HTML:** `<p data-rq-style="normal">…</p>`, `<span data-rq-char-style="emphasis">…</span>`.
+4. **Lists:** `data-rq-list-style` on `<ul>` / `<ol>` (`disc|circle|square|dash|none` or ordered variants).
+5. **Scene breaks:** `<hr data-rq-break="none|minor|major">`.
+6. **Footnotes / comments:** `<sup data-rq-footnote-id="..." data-rq-content="...">`, `<mark data-rq-comment="...">`.
+
+---
+
+## 5. `_folder.json`
+
+```json
+{
+  "id": "0195f8a2-...",
+  "type": "chapter",
+  "title": "Dragonfall",
+  "number_display": "both",
+  "header_image": "assets/images/dragon_crest.png",
+  "epigraph_quote": "Never trust a quiet sky.",
+  "drop_cap": "fancy-font",
+  "order": [
+    "0195f8a3-...",
+    "0195f8a4-..."
+  ]
+}
+```
+
+Manuscript root uses `"id": "manuscript-root"` and `type`/`order` for sections. Section and chapter folders follow the same pattern with nested `order` arrays of child UUIDv7s.
+
+---
+
+## 6. Scene sidecar (`<scene_id>.json`)
+
+Typical fields written alongside the scene HTML (status, POV, setting, notes, and related metadata). The HTML header’s `meta=` attribute points at this filename.
+
+---
+
+## 7. `rq.project_config.json`
+
+Default seed on project create:
+
+```json
+{
+  "id": "0195...",
+  "title": "My Novel",
+  "slug": "My%20Novel",
+  "author": "local_admin",
+  "created_at": "<iso8601>",
+  "updated_at": "<iso8601>",
+  "footnote_placement": "end-of-chapter",
+  "compile_targets": ["docx", "odt", "html", "epub"],
+  "custom_styles": { },
+  "project_fonts": [],
+  "lore_bfs": { "max_depth": 2, "max_token_budget": 4000 }
+}
+```
+
+### `custom_styles`
+
+Word-like paragraph and character styles. Built-ins are editable but not deletable.
+
+**Built-in paragraph:** `Normal`, `Heading 1`, `Heading 2`, `Heading 3`, `Block Quote`.  
+**Built-in character:** `Emphasis`, `Strong Emphasis`.
+
+`attrs` is a sparse patch — only explicitly set keys are applied; omitted keys inherit. Do **not** store `font_weight: 400` or `italic: false` unless forcing those values.
+
+```json
+{
+  "name": "Normal",
+  "builtin": true,
+  "based_on": null,
+  "next_style": "normal",
+  "attrs": {
+    "font_family": "Source Serif 4",
+    "font_size_pt": 12,
+    "line_height": 1.75,
+    "space_before_em": 0,
+    "space_after_em": 0.85,
+    "align": "left"
+  },
+  "export": {
+    "docx_style": "Normal",
+    "odt_style": "Standard",
+    "css_class": "rq-normal",
+    "html_tag": "p"
+  }
+}
+```
+
+New character styles default `export.html_tag` to `span`; paragraph styles default to `p`.
+
+### `project_fonts`
+
+```json
+[
+  {
+    "id": "0195...",
+    "family": "Literata",
+    "source": "google",
+    "weights": [400, 600],
+    "files": ["assets/fonts/Literata/400.woff2", "assets/fonts/Literata/600.woff2"]
+  }
+]
+```
+
+WOFF2 files live under `assets/fonts/<family>/`.
+
+---
+
+## 8. Lock file (`.rq.lock`)
+
+```json
+{
+  "user_id": "local_admin",
+  "session_id": "<uuid7>",
+  "tab_id": "<uuid>",
+  "acquired_at": "<iso8601>",
+  "heartbeat_at": "<iso8601>"
+}
+```
+
+Excluded from `.rquill` backups.
+
+---
+
+## 9. WAL (`_wal/<scene_uuid7>.ndjson`)
+
+Append-only NDJSON. Step lines:
+
+```json
+{"ts": 1743950001, "user_id": "local_admin", "type": "steps", "parent_checkpoint": "0195f8b0-...", "steps": [...]}
+```
+
+Checkpoint markers:
+
+```json
+{"ts": 1743950030, "user_id": "local_admin", "type": "checkpoint", "checkpoint_id": "0195f8b9-..."}
+```
+
+HTML checkpoints write via `*.html.tmp` → `fsync` → atomic rename to `<scene_uuid7>.html`.
+
+---
+
+## 10. Story Bible cards
+
+Path: `story_bible/{characters|locations|lore}/<uuid7>.json`
+
+```json
+{
+  "id": "0195f8c0-...",
+  "category": "character",
+  "slug": "vaelen",
+  "name": "Lord Vaelen of Highreach",
+  "aliases": ["Vaelen", "The Silver Hawk", "Vae"],
+  "role": "Protagonist",
+  "include_in_glossary": true,
+  "glossary_blurb": "Master of Highreach Hold and rider of bronze Orth.",
+  "attributes": {
+    "age": "34",
+    "affiliation": "Highreach Hold"
+  },
+  "relationships": [
+    {"target_id": "0195f8c1-...", "relation": "Sworn enemy of"}
+  ],
+  "description": "<p>Tall, scarred across the left jawline...</p>",
+  "backstory": "<p>Born during the Third Pass...</p>",
+  "timeline_overrides": [
+    {
+      "valid_from_scene_id": "0195f8a9-...",
+      "glossary_blurb": "Exiled former Lord of Highreach."
+    }
+  ],
+  "token_count": 312
+}
+```
+
+Soft-deleted cards move under `_trash/` (never hard-unlinked).
+
+---
+
+## 11. Spell dictionary
+
+`_spell/project.dic` — comment header plus one word per line. Lore card names/aliases are accepted at runtime without being written here.
+
+---
+
+## 12. Backup / restore (`.rquill`)
+
+- **Backup:** zip of the project directory excluding `.rq.lock`.
+- **Restore:** archive must contain `rq.project_config.json`. Existing slug → **409** unless `confirm_overwrite=true` (delete-and-replace). `new_title` restores as a new project (new slug) without deleting the source.

@@ -213,7 +213,9 @@ Archives must contain `rq.project_config.json`.
 
 ## Related docs
 
-- [`README.md`](./README.md) — overview and API surface summary  
-- [`SPEC.md`](./SPEC.md) — architecture, on-disk layout, WAL/lock/export design  
+- [`README.md`](./README.md) — overview and quick start  
+- [`doc/devs/ARCHITECTURE.md`](./doc/devs/ARCHITECTURE.md) — design, pipelines, milestones  
+- [`doc/devs/SPEC.md`](./doc/devs/SPEC.md) — on-disk layout and file formats  
+- [`doc/devs/API.md`](./doc/devs/API.md) — HTTP & WebSocket routes  
 
 Publisher: [Gemstone Software](https://gemstone.software) · Site: [rubyquill.org](https://rubyquill.org)

@@ -1,0 +1,157 @@
+# RubyQuill — HTTP & WebSocket API
+
+Interactive OpenAPI UI when the backend is running: http://127.0.0.1:8000/docs  
+
+On-disk paths and schemas: [`SPEC.md`](./SPEC.md). Design overview: [`ARCHITECTURE.md`](./ARCHITECTURE.md).
+
+Base URL (dev): `http://127.0.0.1:8000`. Vite proxies `/api` and `/ws` from the frontend origin.
+
+Auth today: `get_current_user()` always returns local owner (`local_admin`). Cookie `rq_session` identifies the browser session store.
+
+---
+
+## Health & identity
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/health` | Liveness |
+| GET | `/api/me` | Current user stub |
+
+---
+
+## App config
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/config` | Read app TOML settings |
+| PUT | `/api/config` | Update settings (`projects_dir`, `lock_stale`, session cookie/TTL, `git_auto_commit`, `wal_checkpoint_interval_seconds`, …) |
+
+---
+
+## Session
+
+Prefix: `/api/session`. Cookie name: `rq_session`.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET/POST | `/api/session` | Ensure cookie + XDG session store; lazy GC of stale store files |
+| PATCH | `/api/session` | Refresh `last_seen_at`; optional `active_tab_id` / `open_project_slug` |
+
+---
+
+## Projects
+
+Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/projects` | List projects |
+| POST | `/api/projects` | Create (`{ "title": "..." }`); **409** if slug exists |
+| GET | `/api/projects/{slug}` | Project summary + config |
+| PATCH | `/api/projects/{slug}` | Rename (moves on-disk slug); body `{ "title", "tab_id?" }` |
+| DELETE | `/api/projects/{slug}?confirm=true` | Delete project tree; requires `confirm=true` |
+| POST | `/api/projects/restore` | Multipart: `file` (`.rquill`), form `confirm_overwrite`, optional `new_title`. Missing config → validation error; existing slug without confirm → **409** |
+| GET | `/api/projects/{slug}/backup` | Download `.rquill` zip (excludes `.rq.lock`) |
+| GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`custom_styles`, `project_fonts`, `lore_bfs`, `compile_targets`, …) |
+| POST | `/api/projects/{slug}/git/commit` | Manual git checkpoint (`{ "summary" }`) |
+
+### Open & lock
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/api/projects/{slug}/open` | Acquire/resume `.rq.lock` by `tab_id`; returns mode + binder tree. Body: `{ "session_id?", "tab_id?" }` |
+| POST | `/api/projects/{slug}/lock/heartbeat` | Keep lock alive (`session_id`, `tab_id?`) |
+| POST | `/api/projects/{slug}/lock/force` | Force-acquire for this tab |
+| POST | `/api/projects/{slug}/lock/release` | Release when this tab holds the lock |
+
+### Binder tree
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/projects/{slug}/tree` | Manuscript tree |
+| PUT | `/api/projects/{slug}/tree/reorder` | `{ "folder_relpath", "order": ["uuid", ...] }` |
+| PATCH | `/api/projects/{slug}/tree/folder` | Rename / header image: `{ "folder_relpath", "title?", "header_image?", "clear_header_image?" }` |
+
+---
+
+## Scenes
+
+Prefix: `/api/projects/{slug}/scenes`
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/projects/{slug}/scenes/{scene_id}` | Load HTML + meta + WAL recovery steps |
+| POST | `/api/projects/{slug}/scenes/{scene_id}/wal/steps` | Append ProseMirror steps to WAL |
+| POST | `/api/projects/{slug}/scenes/{scene_id}/checkpoint` | Atomic HTML checkpoint |
+| PATCH | `/api/projects/{slug}/scenes/{scene_id}/meta` | Update scene sidecar metadata |
+
+---
+
+## Story Bible (lore)
+
+Prefix: `/api/projects/{slug}/lore`
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/projects/{slug}/lore` | List cards; optional `category` query |
+| POST | `/api/projects/{slug}/lore` | Create card |
+| GET | `/api/projects/{slug}/lore/context?scene_id=` | BFS lore context for a scene |
+| GET | `/api/projects/{slug}/lore/{id}` | Get card |
+| PATCH | `/api/projects/{slug}/lore/{id}` | Update card |
+| DELETE | `/api/projects/{slug}/lore/{id}` | Soft-delete to `_trash/` |
+| POST | `/api/projects/{slug}/lore/{id}/restore` | Restore from trash |
+
+---
+
+## Assets & fonts
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET/POST | `/api/projects/{slug}/assets/images` | List / upload images |
+| GET | `/api/projects/{slug}/assets/images/{name}` | Serve image |
+| GET | `/api/projects/{slug}/assets/fonts/{path}` | Serve project font file |
+| GET | `/api/projects/{slug}/fonts` | Core + project font catalog |
+| POST | `/api/projects/{slug}/fonts/google` | Download Google Font into `assets/fonts/` |
+| DELETE | `/api/projects/{slug}/fonts/{font_id}` | Remove project font |
+| GET | `/api/fonts/core` | Bundled core font list |
+| GET | `/api/fonts/google/search?q=` | Search Google Fonts catalog (`limit` 1–100) |
+
+---
+
+## Spellcheck
+
+Prefix: `/api/projects/{slug}/spellcheck`
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/api/projects/{slug}/spellcheck` | Check words against Hunspell + project/lore dictionary |
+| POST | `/api/projects/{slug}/spellcheck/dictionary` | Add word to `_spell/project.dic` |
+
+---
+
+## WebSocket
+
+`WS /ws/projects/{slug}`
+
+JSON messages:
+
+**Client → server**
+
+```json
+{"type": "hello", "session_id": "...", "tab_id": "..."}
+{"type": "heartbeat", "session_id": "...", "tab_id": "..."}
+{"type": "wal_steps", "scene_id": "...", "steps": [...], "parent_checkpoint": "..."}
+{"type": "checkpoint", "scene_id": "...", "body_html": "...", "title": "..."}
+```
+
+**Server → client**
+
+```json
+{"type": "hello_ack", "mode": "read_write|read_only", "owned_by_caller": true, "lock": {...}, ...}
+{"type": "heartbeat_ack", ...}
+{"type": "wal_ack", ...}
+{"type": "checkpoint_ack", ...}
+{"type": "error", "message": "..."}
+```
+
+Prefer WS for live editing; REST scene WAL/checkpoint endpoints remain available for non-streaming clients and recovery paths.

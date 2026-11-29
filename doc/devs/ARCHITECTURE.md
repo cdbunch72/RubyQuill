@@ -1,0 +1,119 @@
+# RubyQuill — System Architecture
+
+**Publisher:** Gemstone Software (`gemstone.software`) · Site: [rubyquill.org](https://rubyquill.org)
+
+On-disk layouts and schemas: [`SPEC.md`](./SPEC.md). HTTP/WebSocket contracts: [`API.md`](./API.md). End-user setup: [`../../INSTALL.md`](../../INSTALL.md).
+
+---
+
+## 1. Core philosophy & non-goals
+
+1. **Pure structured HTML ground truth (no Markdown editing):** Authors write in a WYSIWYG rich-text canvas (TipTap/ProseMirror). Scenes persist as clean, human-readable, paragraph-formatted `.html` files. Markdown is never the primary editing format (only as an input converter for pasted AI text in v2).
+2. **Crash-proof local filesystem first:** Zero opaque binary databases. Flat HTML and JSON with UUIDv7 identifiers, append-only WAL, atomic renames, session locking, and automated Git commits.
+3. **Story IDE vs. final print typesetter:** RubyQuill drafts, organizes, and worldbuilds. It compiles clean `.docx`, `.odt`, `.html`, and `.epub` (Pandoc / Jinja-style templating) for Vellum/Atticus or direct use.
+
+---
+
+## 2. System components
+
+| Layer | Stack | Owns |
+|-------|--------|------|
+| **Frontend SPA** | React 18 + TypeScript + Vite 8 + Tailwind; TipTap 3; shadcn/ui (Radix); `react-resizable-panels`; DnD binder | Editor UI, binder, inspector, metrics, WS/HTTP clients |
+| **Backend** | Python 3.12+ / FastAPI / WebSockets | All filesystem I/O, WAL, locks, Git, spellcheck, assets/fonts, (future) compile |
+| **Storage** | Flat HTML + JSON under configurable `projects_dir` | Canonical manuscript + Story Bible |
+
+**IDE layout:** Binder (~22%) | Editor (~50%) | Story Bible Inspector (~28%, collapsible via toolbar or `Ctrl+\`).
+
+---
+
+## 3. Session & exclusive tab lock
+
+- Browser cookie `rq_session` (HttpOnly, SameSite=Lax) identifies the browser; each tab keeps a distinct `tab_id` in `sessionStorage`. Cookie lifetime is independent of lock stale.
+- App-wide session store under XDG (see SPEC). `GET`/`POST` `/api/session` ensures cookie + store; lazy GC by `session_store_ttl`; `PATCH` refreshes `last_seen_at` and optional tab/project fields.
+- On project open, backend verifies `.rq.lock`. **One writer only** — ownership by `tab_id`. Same-tab reload resumes write; a second tab opens **read-only** with “Force Acquire Lock.”
+- Heartbeat / WS `hello` send `{ session_id, tab_id }`. Lock is **stale** after `lock_stale` without heartbeat (default 30m).
+- **Close / switch:** checkpoint (git on explicit Save/Close), `POST .../lock/release`, tear down WS, clear app session project. `beforeunload` best-effort beacon flush when holding the lock.
+
+Lock file shape: [`SPEC.md`](./SPEC.md#8-lock-file-rqlock).
+
+---
+
+## 4. WAL, checkpoints, crash recovery & Git
+
+1. **Keystroke streaming:** On TipTap `onTransaction` where `docChanged`, serialize ProseMirror steps and stream over WebSocket (or REST) into `_wal/<scene_uuid7>.ndjson`.
+2. **Atomic HTML checkpoints:** Every ~30s if dirty, on scene switch, or explicit Save — write `*.html.tmp`, fsync, atomic rename; append a checkpoint marker to the WAL.
+3. **Crash recovery:** On scene load, if trailing `"steps"` entries exist after the last checkpoint, replay via `Step.fromJSON` so keystrokes (and undo history) are not lost.
+4. **Git auto-commit:** Every `git_auto_commit` interval of active editing, on manual checkpoint, or clean project close: `git add -A && git commit` as `local_admin <local@rubyquill.org>`.
+
+WAL line formats: [`SPEC.md`](./SPEC.md#9-wal-_walscene_uuid7ndjson).
+
+---
+
+## 5. Editor
+
+### Chrome
+
+- Fixed toolbar (tabs: **File | Home | Lists | Table | Insert**) plus TipTap **BubbleMenu** on non-empty selection.
+- **File:** New / Open / Switch / Close (flush+release), Save (checkpoint+git), Backup (`.rquill`), Restore (overwrite or restore-as), Rename, Delete.
+- Home: styles, inline marks, align/indent/blockquote. Insert: Scene Break, Footnote, Comment, Image, heading shortcuts.
+
+### Named styles & fonts
+
+- Paragraph/character styles in `custom_styles` (SPEC). Milestone 4 consumes `export` maps — no second style model.
+- **Core fonts (bundled WOFF2, 10):** Source Serif 4, Libre Baskerville, EB Garamond, Crimson Pro, Source Sans 3, IBM Plex Sans, Open Sans, Source Code Pro, IBM Plex Mono, Noto Emoji. Default Normal: **Source Serif 4**. No OS/system fonts in the picker.
+- **Project fonts:** Google Fonts → WOFF2 under `assets/fonts/` + `project_fonts` entries. Picker = core ∪ project-added. App chrome uses bundled Plex Sans + Source Serif (no CDN).
+
+### Lists, tables, images
+
+- Lists: unordered / ordered style galleries; nest/unnest; restart/continue numbering.
+- Tables: insert N×M; add/delete row/col; header row; cell align. **Merge/split deferred.**
+- Shared **AssetPicker** for `assets/images/` (scene Insert Image + chapter `header_image`). Color master in editor; greyscale/bw at compile (Milestone 4). Clipboard paste deferred.
+
+### Custom nodes & marks
+
+Typography (smart quotes, em-dashes, ellipses); scene markers; footnotes; comments (stripped at compile); underline; text align; template pills `{{ ... }}` (v2 stub); context menu with spellcheck, Add to Dictionary, Create Lore Card, insert helpers.
+
+### Live metrics
+
+Single-pass counter (strip tags/comments/annotations, unescape entities, em-dashes as word boundaries):
+
+- Whitespace words: scene / chapter / total / session delta
+- Publishing page estimate: `(chars including spaces / 6) / 250`
+- Token estimate: `~chars / 4` cached per scene and lore card
+
+---
+
+## 6. Story Bible & lore graph
+
+- CRUD for Characters / Locations / Lore under `story_bible/` (card schema in SPEC).
+- TipTap decoration plugin highlights whole-word name/alias matches (including possessives); HoverCard on hover.
+- Lore cards form a directed graph. BFS context for a scene uses `lore_bfs.max_depth` and `max_token_budget` from project config (Depth 0 = mentioned in scene; deeper = referenced by shallower cards).
+- Auto-glossaries at compile from `include_in_glossary` cards (`{{ glossary.characters }}`, etc.) — Milestone 4.
+
+---
+
+## 7. Compiler & export (Milestone 4)
+
+1. Traverse `front_matter/{variation}` → `manuscript/` (`_folder.json` order) → `back_matter/{variation}`.
+2. Resolve Jinja2/Liquid substitutions; inject glossaries; strip author comments.
+3. Transform scene breaks, chapter headers, drop-caps, footnotes, image variants (`color` / `greyscale` / `bw`).
+4. Combined HTML → Pandoc for `.docx` / `.odt` / `.epub`.
+
+---
+
+## 8. Future hooks
+
+- **Auth:** Routes inject `get_current_user()` (today `{"id": "local_admin", "role": "owner"}`). Paths and WAL already carry `user_id`.
+- **v2 AI assistant:** Multi-provider LLM client; Full Story Bible vs BFS lore context; parameter drawer; Markdown→HTML sanitization for LLM paste.
+
+---
+
+## 9. Implementation milestones
+
+| Milestone | Status | Scope |
+|-----------|--------|--------|
+| **1** | Done | Scaffolding, filesystem engine, UUIDv7, `_folder.json` tree, `.rq.lock`, atomic checkpoint + WAL, Git auto-commit, XDG config, backup/restore |
+| **2** | Done | 3-pane IDE, DnD binder, live metrics, custom nodes (breaks, footnotes, comments) |
+| **2.5** | Done | Toolbar + bubble menu; named styles + export maps; core + Google fonts; lists; tables; asset picker; figure+caption |
+| **3** | Done | Story Bible CRUD, lore highlighting + HoverCards, BFS context, Hunspell (`spylls`) + project dictionary |
+| **4** | Planned | Jinja/Liquid pass, auto-glossary, front/backmatter variations, Pandoc compile (style/font export maps; image variants), polished backup/restore UX |
