@@ -17,6 +17,7 @@ import type {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
@@ -58,26 +59,100 @@ export const api = {
       body: JSON.stringify({ title }),
     }),
 
-  openProject: (slug: string, sessionId?: string) =>
+  openProject: (slug: string, sessionId?: string, tabId?: string) =>
     request<OpenProjectResult>(`/api/projects/${encodeSlug(slug)}/open`, {
       method: "POST",
-      body: JSON.stringify({ session_id: sessionId ?? null }),
+      body: JSON.stringify({
+        session_id: sessionId ?? null,
+        tab_id: tabId ?? null,
+      }),
     }),
 
-  forceLock: (slug: string, sessionId?: string) =>
-    request<{ lock: { session_id: string } }>(
+  forceLock: (slug: string, sessionId?: string, tabId?: string) =>
+    request<{ lock: { session_id: string; tab_id: string } }>(
       `/api/projects/${encodeSlug(slug)}/lock/force`,
       {
         method: "POST",
-        body: JSON.stringify({ session_id: sessionId ?? null }),
+        body: JSON.stringify({
+          session_id: sessionId ?? null,
+          tab_id: tabId ?? null,
+        }),
       }
     ),
 
-  heartbeat: (slug: string, sessionId: string) =>
+  heartbeat: (slug: string, sessionId: string, tabId?: string) =>
     request(`/api/projects/${encodeSlug(slug)}/lock/heartbeat`, {
       method: "POST",
-      body: JSON.stringify({ session_id: sessionId }),
+      body: JSON.stringify({ session_id: sessionId, tab_id: tabId ?? null }),
     }),
+
+  releaseLock: (slug: string, sessionId: string, tabId?: string) =>
+    request(`/api/projects/${encodeSlug(slug)}/lock/release`, {
+      method: "POST",
+      body: JSON.stringify({ session_id: sessionId, tab_id: tabId ?? null }),
+    }),
+
+  renameProject: (slug: string, title: string, tabId?: string) =>
+    request<{ project: ProjectConfig }>(
+      `/api/projects/${encodeSlug(slug)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ title, tab_id: tabId ?? null }),
+      }
+    ),
+
+  deleteProject: (slug: string, tabId?: string) =>
+    request<{ deleted: boolean; slug: string }>(
+      `/api/projects/${encodeSlug(slug)}?confirm=true${
+        tabId ? `&tab_id=${encodeURIComponent(tabId)}` : ""
+      }`,
+      { method: "DELETE" }
+    ),
+
+  backupProject: async (slug: string) => {
+    const res = await fetch(`/api/projects/${encodeSlug(slug)}/backup`, {
+      credentials: "include",
+    });
+    if (!res.ok) throw new Error(`Backup failed: ${res.status}`);
+    return res.blob();
+  },
+
+  restoreProject: async (
+    file: File,
+    opts?: { confirmOverwrite?: boolean; newTitle?: string }
+  ) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append(
+      "confirm_overwrite",
+      opts?.confirmOverwrite ? "true" : "false"
+    );
+    if (opts?.newTitle) form.append("new_title", opts.newTitle);
+    const res = await fetch("/api/projects/restore", {
+      method: "POST",
+      credentials: "include",
+      body: form,
+    });
+    if (!res.ok) {
+      let detail = res.statusText;
+      try {
+        const body = await res.json();
+        detail =
+          typeof body.detail === "string"
+            ? body.detail
+            : JSON.stringify(body.detail ?? body);
+      } catch {
+        /* ignore */
+      }
+      throw new Error(detail || `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<{
+      slug: string;
+      title: string;
+      overwritten: boolean;
+      project: ProjectConfig;
+    }>;
+  },
 
   getScene: (slug: string, sceneId: string) =>
     request<SceneDocument>(

@@ -75,6 +75,7 @@ export type CoreFont = {
 export type LockInfo = {
   user_id: string;
   session_id: string;
+  tab_id: string;
   acquired_at: string;
   heartbeat_at: string;
 };
@@ -100,8 +101,10 @@ export type OpenProjectResult = {
   owned_by_caller: boolean;
   message: string;
   lock: LockInfo;
-  /** Caller's session id (distinct from lock.session_id when read_only). */
+  /** Caller's session id (browser cookie). */
   caller_session_id: string;
+  /** Caller's tab id (sessionStorage); lock ownership key. */
+  caller_tab_id: string;
   tree: ManuscriptTree;
 };
 

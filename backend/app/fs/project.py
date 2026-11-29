@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Any
 
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
+from app.fs.lock import LockService
 from app.fs.paths import PROJECT_CONFIG_NAME, project_root, projects_root, title_to_slug
 from app.fs.styles import default_custom_styles, migrate_custom_styles
 from app.uuid7 import uuid7_str
@@ -246,3 +248,57 @@ class ProjectService:
         root = project_root(slug, self.settings)
         _write_json(root / PROJECT_CONFIG_NAME, data)
         return data
+
+    def rename(
+        self,
+        slug: str,
+        new_title: str,
+        *,
+        tab_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Rename project title and on-disk slug directory."""
+        cleaned = new_title.strip()
+        if not cleaned:
+            raise ValueError("title must not be empty")
+        new_slug = title_to_slug(cleaned)
+        root = project_root(slug, self.settings)
+        if not (root / PROJECT_CONFIG_NAME).is_file():
+            raise FileNotFoundError(f"Project not found: {slug}")
+
+        lock = LockService(self.settings).read(slug)
+        if lock is not None and tab_id and lock.tab_id != tab_id:
+            raise PermissionError("Cannot rename: another tab holds the lock")
+
+        target = project_root(new_slug, self.settings)
+        if new_slug != slug and target.exists():
+            raise FileExistsError(f"Project already exists: {new_slug}")
+
+        data = self.get(slug)
+        data["title"] = cleaned
+        data["slug"] = new_slug
+        data["updated_at"] = _now_iso()
+        _write_json(root / PROJECT_CONFIG_NAME, data)
+
+        if new_slug != slug:
+            root.rename(target)
+        return data
+
+    def delete(
+        self,
+        slug: str,
+        *,
+        tab_id: str | None = None,
+        confirm: bool = False,
+    ) -> None:
+        if not confirm:
+            raise ValueError("confirm=true required to delete project")
+        root = project_root(slug, self.settings)
+        if not (root / PROJECT_CONFIG_NAME).is_file():
+            raise FileNotFoundError(f"Project not found: {slug}")
+        lock = LockService(self.settings).read(slug)
+        if lock is not None and tab_id and lock.tab_id != tab_id:
+            raise PermissionError("Cannot delete: another tab holds the lock")
+        # Drop lock file then remove tree
+        lock_path = root / ".rq.lock"
+        lock_path.unlink(missing_ok=True)
+        shutil.rmtree(root)

@@ -1,4 +1,4 @@
-"""Session-cookie lock file (`.rq.lock`) management."""
+"""Project edit lock (`.rq.lock`) — exclusive per browser tab."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from app.uuid7 import uuid7_str
 class LockInfo:
     user_id: str
     session_id: str
+    tab_id: str
     acquired_at: str
     heartbeat_at: str
 
@@ -32,6 +33,7 @@ class LockResult:
     owned_by_caller: bool
     message: str
     caller_session_id: str
+    caller_tab_id: str
 
 
 @dataclass
@@ -56,6 +58,7 @@ class LockService:
         return LockInfo(
             user_id=data["user_id"],
             session_id=data["session_id"],
+            tab_id=data.get("tab_id") or data["session_id"],
             acquired_at=data["acquired_at"],
             heartbeat_at=data["heartbeat_at"],
         )
@@ -65,21 +68,22 @@ class LockService:
         user_id: str,
         project_slug: str,
         session_id: Optional[str] = None,
+        tab_id: Optional[str] = None,
     ) -> LockResult:
-        """Acquire lock if free/stale/same session; otherwise return read-only.
+        """Acquire lock if free/stale/same tab; otherwise return read-only.
 
-        Read-only callers always receive a distinct ``caller_session_id`` so they
-        can later force-acquire without impersonating the holder. The ``lock``
-        payload still describes the current holder.
+        Writer identity is ``tab_id`` (one writer only across tabs).
         """
         existing = self.read(project_slug)
         now = _now_iso()
         sid = session_id or uuid7_str()
+        tid = tab_id or uuid7_str()
 
         if existing is None or self._is_stale(existing):
             lock = LockInfo(
                 user_id=user_id,
                 session_id=sid,
+                tab_id=tid,
                 acquired_at=now,
                 heartbeat_at=now,
             )
@@ -90,32 +94,51 @@ class LockService:
                 owned_by_caller=True,
                 message="Lock acquired",
                 caller_session_id=sid,
+                caller_tab_id=tid,
             )
 
-        if existing.session_id == sid:
+        if existing.tab_id == tid:
             existing.heartbeat_at = now
+            existing.session_id = sid
             self._write(project_slug, existing)
             return LockResult(
                 mode="read_write",
                 lock=existing,
                 owned_by_caller=True,
-                message="Existing session resumed",
+                message="Existing tab session resumed",
                 caller_session_id=sid,
+                caller_tab_id=tid,
             )
 
         return LockResult(
             mode="read_only",
             lock=existing,
             owned_by_caller=False,
-            message="Project locked by another session",
+            message="Project locked by another tab",
             caller_session_id=sid,
+            caller_tab_id=tid,
         )
 
-    def heartbeat(self, project_slug: str, session_id: str) -> LockInfo:
+    def heartbeat(
+        self,
+        project_slug: str,
+        session_id: str,
+        tab_id: Optional[str] = None,
+    ) -> LockInfo:
         existing = self.read(project_slug)
-        if existing is None or existing.session_id != session_id:
+        if existing is None:
+            raise PermissionError("Cannot heartbeat: session does not hold the lock")
+        # Prefer tab_id match; fall back to session_id for older clients
+        if tab_id:
+            if existing.tab_id != tab_id:
+                raise PermissionError(
+                    "Cannot heartbeat: tab does not hold the lock"
+                )
+        elif existing.session_id != session_id and existing.tab_id != session_id:
             raise PermissionError("Cannot heartbeat: session does not hold the lock")
         existing.heartbeat_at = _now_iso()
+        if session_id:
+            existing.session_id = session_id
         self._write(project_slug, existing)
         return existing
 
@@ -124,23 +147,33 @@ class LockService:
         user_id: str,
         project_slug: str,
         session_id: Optional[str] = None,
+        tab_id: Optional[str] = None,
     ) -> ForceAcquireResult:
         previous = self.read(project_slug)
         now = _now_iso()
         lock = LockInfo(
             user_id=user_id,
             session_id=session_id or uuid7_str(),
+            tab_id=tab_id or uuid7_str(),
             acquired_at=now,
             heartbeat_at=now,
         )
         self._write(project_slug, lock)
         return ForceAcquireResult(lock=lock, previous=previous)
 
-    def release(self, project_slug: str, session_id: str) -> bool:
+    def release(
+        self,
+        project_slug: str,
+        session_id: str,
+        tab_id: Optional[str] = None,
+    ) -> bool:
         existing = self.read(project_slug)
         if existing is None:
             return True
-        if existing.session_id != session_id:
+        if tab_id:
+            if existing.tab_id != tab_id:
+                return False
+        elif existing.session_id != session_id and existing.tab_id != session_id:
             return False
         path = self.lock_path(project_slug)
         try:

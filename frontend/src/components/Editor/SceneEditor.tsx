@@ -28,10 +28,11 @@ import { ListStyle } from "./extensions/listStyle";
 import { Figure } from "./extensions/figure";
 import { EditorContextMenu } from "./EditorContextMenu";
 import { LoreHoverOverlay } from "./LoreHoverOverlay";
-import { EditorToolbar } from "./EditorToolbar";
+import { EditorToolbar, type FileTabActions } from "./EditorToolbar";
 import { ManageStylesDialog } from "./ManageStylesDialog";
 import { AssetPicker } from "./AssetPicker";
 import { buildStylesheet } from "./styleCss";
+import { replayWalSteps } from "@/lib/walReplay";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -42,8 +43,11 @@ type Props = {
   projectSlug?: string;
   customStyles?: CustomStyles;
   projectFonts?: ProjectFont[];
+  recoverySteps?: unknown[];
+  fileActions?: FileTabActions;
   onStylesChange?: (styles: CustomStyles, fonts: ProjectFont[]) => void;
   onHtmlChange: (html: string) => void;
+  onRecoveryApplied?: () => void;
   onSteps: (steps: unknown[]) => void;
   onSave: (opts?: { gitCommit?: boolean }) => void;
   onLoreCreated?: () => void;
@@ -56,18 +60,26 @@ export function SceneEditor({
   projectSlug,
   customStyles,
   projectFonts = [],
+  recoverySteps = [],
+  fileActions,
   onStylesChange,
   onHtmlChange,
+  onRecoveryApplied,
   onSteps,
   onSave,
   onLoreCreated,
 }: Props) {
   const applyingExternal = useRef(false);
   const lastHtml = useRef(html);
+  const pendingRecovery = useRef<unknown[]>(recoverySteps);
   const [manageOpen, setManageOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [styles, setStyles] = useState<CustomStyles | undefined>(customStyles);
   const [fonts, setFonts] = useState<ProjectFont[]>(projectFonts);
+
+  useEffect(() => {
+    pendingRecovery.current = recoverySteps;
+  }, [recoverySteps]);
 
   useEffect(() => {
     setStyles(customStyles);
@@ -137,12 +149,23 @@ export function SceneEditor({
 
   useEffect(() => {
     if (!editor) return;
-    if (html === lastHtml.current) return;
+    const hasRecovery = (pendingRecovery.current?.length ?? 0) > 0;
+    if (html === lastHtml.current && !hasRecovery) return;
     applyingExternal.current = true;
     editor.commands.setContent(html || "<p></p>", { emitUpdate: false });
-    lastHtml.current = html;
+    if (hasRecovery) {
+      const steps = pendingRecovery.current;
+      pendingRecovery.current = [];
+      replayWalSteps(editor, steps);
+      const next = editor.getHTML();
+      lastHtml.current = next;
+      onHtmlChange(next);
+      onRecoveryApplied?.();
+    } else {
+      lastHtml.current = html;
+    }
     applyingExternal.current = false;
-  }, [editor, html]);
+  }, [editor, html, onHtmlChange, onRecoveryApplied]);
 
   useEffect(() => {
     if (!editor) return;
@@ -184,6 +207,7 @@ export function SceneEditor({
             editor={editor}
             editable={editable}
             styles={styles}
+            fileActions={fileActions}
             onManageStyles={() => setManageOpen(true)}
             onInsertImage={() => setPickerOpen(true)}
           />

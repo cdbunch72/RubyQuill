@@ -36,18 +36,32 @@ class CreateProjectBody(BaseModel):
 
 class OpenProjectBody(BaseModel):
     session_id: Optional[str] = None
+    tab_id: Optional[str] = None
 
 
 class ForceLockBody(BaseModel):
     session_id: Optional[str] = None
+    tab_id: Optional[str] = None
 
 
 class HeartbeatBody(BaseModel):
     session_id: str
+    tab_id: Optional[str] = None
 
 
 class ReleaseLockBody(BaseModel):
     session_id: str
+    tab_id: Optional[str] = None
+
+
+class RenameProjectBody(BaseModel):
+    title: str = Field(min_length=1)
+    tab_id: Optional[str] = None
+
+
+class DeleteProjectBody(BaseModel):
+    confirm: bool = False
+    tab_id: Optional[str] = None
 
 
 class ReorderBody(BaseModel):
@@ -106,6 +120,7 @@ def create_project(body: CreateProjectBody) -> dict[str, Any]:
 async def restore_rquill(
     file: UploadFile = File(...),
     confirm_overwrite: bool = Form(False),
+    new_title: Optional[str] = Form(None),
 ) -> dict[str, Any]:
     import tempfile
 
@@ -116,7 +131,11 @@ async def restore_rquill(
         tmp = Path(tmp_fh.name)
         tmp_fh.write(raw)
     try:
-        result = restore_project(tmp, confirm_overwrite=confirm_overwrite)
+        result = restore_project(
+            tmp,
+            confirm_overwrite=confirm_overwrite,
+            new_title=new_title,
+        )
     except RestoreConflictError as exc:
         raise HTTPException(
             status_code=409,
@@ -128,6 +147,8 @@ async def restore_rquill(
                 "confirm_overwrite_required": True,
             },
         ) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except RestoreValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     finally:
@@ -193,7 +214,12 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         resolve_project(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    result = LockService().open_project(user["id"], project_slug, body.session_id)
+    result = LockService().open_project(
+        user["id"],
+        project_slug,
+        session_id=body.session_id,
+        tab_id=body.tab_id,
+    )
     tree = load_manuscript_tree(project_slug)
     return {
         "mode": result.mode,
@@ -201,15 +227,57 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         "message": result.message,
         "lock": result.lock.to_dict(),
         "caller_session_id": result.caller_session_id,
+        "caller_tab_id": result.caller_tab_id,
         "tree": tree.to_dict(),
     }
+
+
+@router.patch("/{slug}")
+def rename_project(slug: str, body: RenameProjectBody) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        project = ProjectService().rename(
+            project_slug, body.title, tab_id=body.tab_id
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"project": project}
+
+
+@router.delete("/{slug}")
+def delete_project(
+    slug: str,
+    confirm: bool = False,
+    tab_id: Optional[str] = None,
+) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        ProjectService().delete(project_slug, tab_id=tab_id, confirm=confirm)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"deleted": True, "slug": project_slug}
 
 
 @router.post("/{slug}/lock/force")
 def force_lock(slug: str, body: ForceLockBody) -> dict[str, Any]:
     user = get_current_user()
     project_slug = _slug_param(slug)
-    result = LockService().force_acquire(user["id"], project_slug, body.session_id)
+    result = LockService().force_acquire(
+        user["id"],
+        project_slug,
+        session_id=body.session_id,
+        tab_id=body.tab_id,
+    )
     return {
         "lock": result.lock.to_dict(),
         "previous": result.previous.to_dict() if result.previous else None,
@@ -220,7 +288,9 @@ def force_lock(slug: str, body: ForceLockBody) -> dict[str, Any]:
 def heartbeat(slug: str, body: HeartbeatBody) -> dict[str, Any]:
     project_slug = _slug_param(slug)
     try:
-        lock = LockService().heartbeat(project_slug, body.session_id)
+        lock = LockService().heartbeat(
+            project_slug, body.session_id, tab_id=body.tab_id
+        )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     return {"lock": lock.to_dict()}
@@ -229,9 +299,11 @@ def heartbeat(slug: str, body: HeartbeatBody) -> dict[str, Any]:
 @router.post("/{slug}/lock/release")
 def release_lock(slug: str, body: ReleaseLockBody) -> dict[str, Any]:
     project_slug = _slug_param(slug)
-    ok = LockService().release(project_slug, body.session_id)
+    ok = LockService().release(
+        project_slug, body.session_id, tab_id=body.tab_id
+    )
     if not ok:
-        raise HTTPException(status_code=403, detail="Session does not hold the lock")
+        raise HTTPException(status_code=403, detail="Tab does not hold the lock")
     return {"released": True}
 
 

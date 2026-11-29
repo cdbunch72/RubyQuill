@@ -71,12 +71,14 @@ def restore_project(
     archive: Path | BinaryIO,
     *,
     confirm_overwrite: bool = False,
+    new_title: str | None = None,
     settings: Settings | None = None,
 ) -> RestoreResult:
     """Restore a `.rquill` backup into projects_dir.
 
     Requires ``rq.project_config.json``. If the target slug exists and
     ``confirm_overwrite`` is false, raises ``RestoreConflictError``.
+    Pass ``new_title`` to restore-as a new project (new slug) without overwrite.
     """
     settings = settings or get_settings()
     projects_root(settings)
@@ -89,18 +91,23 @@ def restore_project(
         project_src = _find_project_root(extract_dir)
         config = _read_project_config(project_src)
 
-        title = str(config.get("title") or "Restored Project").strip()
-        slug = str(config.get("slug") or title_to_slug(title))
-        if config.get("slug"):
-            try:
-                from app.fs.paths import validate_slug
-
-                validate_slug(slug)
-            except ValueError:
-                slug = title_to_slug(title)
-        else:
+        if new_title and new_title.strip():
+            title = new_title.strip()
             slug = title_to_slug(title)
-            config["slug"] = slug
+            config["title"] = title
+        else:
+            title = str(config.get("title") or "Restored Project").strip()
+            slug = str(config.get("slug") or title_to_slug(title))
+            if config.get("slug"):
+                try:
+                    from app.fs.paths import validate_slug
+
+                    validate_slug(slug)
+                except ValueError:
+                    slug = title_to_slug(title)
+            else:
+                slug = title_to_slug(title)
+                config["slug"] = slug
 
         lock = project_src / ".rq.lock"
         if lock.exists():
@@ -109,11 +116,16 @@ def restore_project(
         target = project_root(slug, settings)
         overwritten = False
         if target.exists():
+            if new_title and new_title.strip():
+                raise FileExistsError(
+                    f"Project already exists for title '{title}' ({slug})"
+                )
             if not confirm_overwrite:
                 raise RestoreConflictError(
                     (
                         f"Project already exists at {target}. "
-                        "Re-restore with confirm_overwrite=true to delete and replace."
+                        "Re-restore with confirm_overwrite=true to delete and replace, "
+                        "or pass new_title to restore as a new project."
                     ),
                     path=str(target),
                     title=str(config.get("title", title)),
@@ -123,6 +135,7 @@ def restore_project(
             overwritten = True
 
         config["slug"] = slug
+        config["title"] = title
         config_path = project_src / PROJECT_CONFIG_NAME
         config_path.write_text(
             json.dumps(config, indent=2, ensure_ascii=False) + "\n",

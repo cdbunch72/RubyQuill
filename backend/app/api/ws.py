@@ -20,8 +20,8 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
     """Protocol (JSON messages):
 
     Client -> Server:
-      {"type": "hello", "session_id": "..."}
-      {"type": "heartbeat", "session_id": "..."}
+      {"type": "hello", "session_id": "...", "tab_id": "..."}
+      {"type": "heartbeat", "session_id": "...", "tab_id": "..."}
       {"type": "wal_steps", "scene_id": "...", "steps": [...], "parent_checkpoint": "..."}
       {"type": "checkpoint", "scene_id": "...", "body_html": "...", "title": "..."}
 
@@ -56,13 +56,20 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
             mtype = msg.get("type")
             try:
                 if mtype == "hello":
-                    # Only resume/refresh when this session already owns the lock.
-                    # Never call open_project for a foreign/missing session_id — that
-                    # used to hand RO clients the holder id and keep orphan locks alive.
                     sid = msg.get("session_id")
+                    tid = msg.get("tab_id")
                     existing = locks.read(project_slug)
-                    if existing is not None and sid and existing.session_id == sid:
-                        result = locks.open_project(user["id"], project_slug, sid)
+                    if (
+                        existing is not None
+                        and tid
+                        and existing.tab_id == tid
+                    ):
+                        result = locks.open_project(
+                            user["id"],
+                            project_slug,
+                            session_id=sid,
+                            tab_id=tid,
+                        )
                         await _send(
                             websocket,
                             {
@@ -72,6 +79,7 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                                 "message": result.message,
                                 "lock": result.lock.to_dict(),
                                 "caller_session_id": result.caller_session_id,
+                                "caller_tab_id": result.caller_tab_id,
                             },
                         )
                     else:
@@ -86,11 +94,16 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                                 "message": "Hello acknowledged without lock refresh",
                                 "lock": existing.to_dict() if existing else None,
                                 "caller_session_id": sid,
+                                "caller_tab_id": tid,
                             },
                         )
                 elif mtype == "heartbeat":
                     try:
-                        lock = locks.heartbeat(project_slug, msg["session_id"])
+                        lock = locks.heartbeat(
+                            project_slug,
+                            msg["session_id"],
+                            tab_id=msg.get("tab_id"),
+                        )
                         await _send(
                             websocket,
                             {"type": "heartbeat_ack", "lock": lock.to_dict()},

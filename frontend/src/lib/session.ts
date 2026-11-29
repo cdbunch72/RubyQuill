@@ -1,0 +1,64 @@
+const TAB_KEY = "rq.tab_id";
+
+function uuidLike(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+    return crypto.randomUUID();
+  }
+  return `tab-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/** Per-tab id in sessionStorage (survives reload of this tab only). */
+export function getTabId(): string {
+  let id = sessionStorage.getItem(TAB_KEY);
+  if (!id) {
+    id = uuidLike();
+    sessionStorage.setItem(TAB_KEY, id);
+  }
+  return id;
+}
+
+export type AppSession = {
+  session_id: string;
+  user_id: string;
+  created_at: string;
+  last_seen_at: string;
+  active_tab_id?: string | null;
+  open_project_slug?: string | null;
+};
+
+export async function ensureAppSession(): Promise<AppSession> {
+  const res = await fetch("/api/session", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    throw new Error(`Session bootstrap failed: ${res.status}`);
+  }
+  const body = (await res.json()) as { session: AppSession };
+  const tabId = getTabId();
+  await fetch("/api/session", {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ active_tab_id: tabId }),
+  });
+  return body.session;
+}
+
+export async function patchAppSession(body: {
+  open_project_slug?: string | null;
+  clear_project?: boolean;
+  active_tab_id?: string;
+}): Promise<void> {
+  await fetch("/api/session", {
+    method: "PATCH",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      active_tab_id: body.active_tab_id ?? getTabId(),
+      open_project_slug: body.open_project_slug,
+      clear_project: body.clear_project ?? false,
+    }),
+  });
+}

@@ -30,7 +30,20 @@ import {
   type ListStyleId,
 } from "./extensions/listStyle";
 
-type TabId = "home" | "lists" | "table" | "insert";
+type TabId = "file" | "home" | "lists" | "table" | "insert";
+
+export type FileTabActions = {
+  onNew: () => void;
+  onOpen: () => void;
+  onClose: () => void;
+  onSwitch: () => void;
+  onSave: () => void;
+  onBackup: () => void;
+  onRestore: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+  disabled?: boolean;
+};
 
 type Props = {
   editor: Editor;
@@ -38,9 +51,11 @@ type Props = {
   styles: CustomStyles | undefined;
   onManageStyles: () => void;
   onInsertImage: () => void;
+  fileActions?: FileTabActions;
 };
 
 const TABS: { id: TabId; label: string }[] = [
+  { id: "file", label: "File" },
   { id: "home", label: "Home" },
   { id: "lists", label: "Lists" },
   { id: "table", label: "Table" },
@@ -102,6 +117,7 @@ export function EditorToolbar({
   styles,
   onManageStyles,
   onInsertImage,
+  fileActions,
 }: Props) {
   const [tab, setTab] = useState<TabId>("home");
 
@@ -153,6 +169,102 @@ export function EditorToolbar({
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-0.5 px-2 py-1">
+        {tab === "file" && fileActions && (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onNew}
+            >
+              New
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onOpen}
+            >
+              Open…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onSwitch}
+            >
+              Switch…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onClose}
+            >
+              Close
+            </Button>
+            <Sep />
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled || !editable}
+              onClick={fileActions.onSave}
+            >
+              Save
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onBackup}
+            >
+              Backup…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onRestore}
+            >
+              Restore…
+            </Button>
+            <Sep />
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onRename}
+            >
+              Rename…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onDelete}
+            >
+              Delete…
+            </Button>
+          </>
+        )}
         {tab === "home" && (
           <>
             <select

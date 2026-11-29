@@ -66,7 +66,7 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
 
 ### Backup / Restore
 * **Backup:** zip project dir to `.rquill` (excludes `.rq.lock`).
-* **Restore:** require `rq.project_config.json` in the archive. If the target slug exists, return a **409 warning** unless `confirm_overwrite=true` (then delete-and-replace).
+* **Restore:** require `rq.project_config.json` in the archive. If the target slug exists, return a **409 warning** unless `confirm_overwrite=true` (then delete-and-replace). Pass `new_title` to **restore as** a new project (new slug) without deleting the source project.
 
 ### File Format Rules:
 1. **UUIDv7 Naming:** Every scene, folder, lore card, and WAL checkpoint uses time-ordered UUIDv7 (`0195...`). Renaming a scene or moving it across chapters never renames the underlying file on disk. Project folders use URL-encoded title slugs (not UUIDs).
@@ -95,12 +95,14 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
 
 ## 4. Crash-Proof Storage, WAL, Git & Locking Pipeline
 
-### A. Session-Cookie Lock File (`.rq.lock`)
+### A. App session + exclusive tab lock (`.rq.lock`)
+* **App-wide session store** under `$XDG_DATA_HOME/RubyQuill/sessions/<session_id>.json` (payload: `session_id`, `user_id`, `created_at`, `last_seen_at`, optional `active_tab_id` / `open_project_slug`). Browser cookie `rq_session` (HttpOnly, SameSite=Lax) identifies the browser; each tab keeps a distinct `tab_id` in `sessionStorage`.
+* `GET`/`POST` `/api/session` ensures the cookie + store file; `PATCH` refreshes `last_seen_at` and optional tab/project fields.
 * On project open, the backend verifies `.rq.lock`.
-* Lock payload: `{"user_id": "local_admin", "session_id": "<uuid7>", "acquired_at": "<iso8601>", "heartbeat_at": "<iso8601>"}`.
-* The active browser tab holds the matching `session_id` cookie and sends a heartbeat via WebSocket every 10s.
-* Lock is **stale** after `lock_stale_seconds` without heartbeat (default **1800** / 30 minutes — long enough to assume the user walked away).
-* If a second tab or browser opens the project with a mismatched `session_id`, it opens in **Read-Only Mode** with an explicit `"Force Acquire Lock"` button.
+* Lock payload: `{"user_id": "local_admin", "session_id": "<uuid7>", "tab_id": "<uuid>", "acquired_at": "<iso8601>", "heartbeat_at": "<iso8601>"}`.
+* **One writer only** — lock ownership is by `tab_id`. Same-tab reload (same `sessionStorage` id) resumes write; a second tab opens **Read-Only** with `"Force Acquire Lock"`. Heartbeat / WS `hello` send `{ session_id, tab_id }`.
+* Lock is **stale** after `lock_stale_seconds` without heartbeat (default **1800** / 30 minutes).
+* **Close / Switch:** checkpoint (git on explicit Save/Close), `POST .../lock/release`, tear down WS, clear app session project, return home. `beforeunload` best-effort beacon flush when holding the lock.
 
 ### B. Real-Time WAL (`onTransaction`) + 30-Second Atomic Checkpoints
 1. **Keystroke Streaming (WAL):**
@@ -123,7 +125,8 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
 ## 5. Editor Specification (TipTap / ProseMirror)
 
 ### A. Editor Chrome
-* **Fixed toolbar** above the canvas (tabbed: **Home | Lists | Table | Insert**) **and** a TipTap **BubbleMenu** on non-empty selection for quick inline marks.
+* **Fixed toolbar** above the canvas (tabbed: **File | Home | Lists | Table | Insert**) **and** a TipTap **BubbleMenu** on non-empty selection for quick inline marks.
+* **File:** New / Open… / Switch… / Close (flush+release), Save (checkpoint+git), Backup… (`.rquill`), Restore… (overwrite or **restore as new** with a new title), Rename project… (title + on-disk slug), Delete project… (confirm; optional backup first).
 * Home: styles, inline marks, align/indent/blockquote. Insert: Scene Break, Footnote, Comment, Image, heading shortcuts.
 
 ### B. Named Styles (`custom_styles` in `rq.project_config.json`)
@@ -251,7 +254,7 @@ Single-pass background counter stripping HTML tags, comments, and annotations, u
 
 ## 7. Compiler & Export Pipeline
 1. **Project Backup (`.rquill`):**
-   * Packages the project directory (excluding `.rq.lock`) into a timestamped `.rquill` zip download. Restore unpacks the archive back into `projects_dir` (with confirmed overwrite when replacing).
+   * Packages the project directory (excluding `.rq.lock`) into a timestamped `.rquill` zip download. Restore unpacks into `projects_dir` (confirmed overwrite when replacing, or `new_title` for restore-as). Project rename moves the slug directory; delete removes the tree after confirm.
 2. **Manuscript Compilation:**
    * Traverses `front_matter/{variation}` -> `manuscript/` (following `_folder.json` order arrays) -> `back_matter/{variation}`.
    * Resolves Jinja2/Liquid template substitutions and injects auto-generated glossaries.

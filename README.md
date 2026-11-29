@@ -43,12 +43,15 @@ cd backend && source .venv/bin/activate && pytest -q
 |--------|------|---------|
 | GET/PUT | `/api/config` | Read/update app TOML (`projects_dir`, lock timeout, …) |
 | GET | `/api/health` | Liveness |
+| GET/POST/PATCH | `/api/session` | App-wide session cookie (`rq_session`) + XDG store / tab + open project |
 | GET/POST | `/api/projects` | List / create projects (slug = URL-encoded title) |
-| POST | `/api/projects/restore` | Restore `.rquill` backup (`confirm_overwrite` for delete-and-replace) |
+| POST | `/api/projects/restore` | Restore `.rquill` (`confirm_overwrite` or `new_title` restore-as) |
 | GET | `/api/projects/{slug}/backup` | Download `.rquill` backup |
-| POST | `/api/projects/{slug}/open` | Acquire `.rq.lock` + load binder tree |
-| POST | `/api/projects/{slug}/lock/heartbeat` | Lock heartbeat |
-| POST | `/api/projects/{slug}/lock/force` | Force-acquire lock |
+| PATCH/DELETE | `/api/projects/{slug}` | Rename (slug move) / delete (`confirm=true`) |
+| POST | `/api/projects/{slug}/open` | Acquire `.rq.lock` by `tab_id` + load binder tree |
+| POST | `/api/projects/{slug}/lock/heartbeat` | Lock heartbeat (`session_id` + `tab_id`) |
+| POST | `/api/projects/{slug}/lock/force` | Force-acquire lock for this tab |
+| POST | `/api/projects/{slug}/lock/release` | Release lock when this tab holds it |
 | GET | `/api/projects/{slug}/scenes/{scene_id}` | Load scene + WAL recovery steps |
 | POST | `/api/projects/{slug}/scenes/{scene_id}/wal/steps` | Append ProseMirror steps |
 | POST | `/api/projects/{slug}/scenes/{scene_id}/checkpoint` | Atomic HTML checkpoint |

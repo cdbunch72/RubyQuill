@@ -13,7 +13,7 @@ import {
   type ImperativePanelHandle,
 } from "react-resizable-panels";
 import { PanelRightClose, PanelRightOpen, Save } from "lucide-react";
-import { api, connectProjectSocket } from "@/api/client";
+import { api, connectProjectSocket, encodeSlug } from "@/api/client";
 import type {
   CustomStyles,
   LockInfo,
@@ -32,7 +32,9 @@ import { Inspector } from "@/components/Inspector/Inspector";
 import { StatusBar } from "@/components/StatusBar/StatusBar";
 import { Button } from "@/components/ui/button";
 import { computeMetrics, type TextMetrics } from "@/lib/metrics";
+import { getTabId, patchAppSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import type { FileTabActions } from "@/components/Editor/EditorToolbar";
 
 const LAYOUT_KEY = "rq.ide.layout";
 const COLLAPSE_KEY = "rq.ide.inspectorCollapsed";
@@ -43,6 +45,7 @@ type Props = {
   openResult: OpenProjectResult;
   onClose: () => void;
   onForceAcquire: () => Promise<void>;
+  onProjectMeta?: (meta: { slug: string; title: string }) => void;
 };
 
 function findFirstScene(node: TreeNode): string | null {
@@ -82,6 +85,7 @@ export function IdeShell({
   openResult,
   onClose,
   onForceAcquire,
+  onProjectMeta,
 }: Props) {
   const [tree, setTree] = useState(openResult.tree.tree);
   const [, setLock] = useState<LockInfo>(openResult.lock);
@@ -89,11 +93,17 @@ export function IdeShell({
   const [callerSessionId] = useState(
     openResult.caller_session_id || openResult.lock.session_id
   );
+  const [callerTabId] = useState(
+    openResult.caller_tab_id || getTabId()
+  );
+  const [projectSlug, setProjectSlug] = useState(slug);
+  const [projectTitle, setProjectTitle] = useState(title);
   const [sceneId, setSceneId] = useState<string | null>(() =>
     findFirstScene(openResult.tree.tree)
   );
   const [scene, setScene] = useState<SceneDocument | null>(null);
   const [html, setHtml] = useState("<p></p>");
+  const [recoverySteps, setRecoverySteps] = useState<unknown[]>([]);
   const [metrics, setMetrics] = useState<TextMetrics>({
     words: 0,
     characters: 0,
@@ -102,6 +112,7 @@ export function IdeShell({
   });
   const [baselineWords, setBaselineWords] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [fileBusy, setFileBusy] = useState(false);
   const [loreCards, setLoreCards] = useState<LoreCard[]>([]);
   const [loreTrashed, setLoreTrashed] = useState<LoreCard[]>([]);
   const [loreRelated, setLoreRelated] = useState<LoreContextHit[]>([]);
@@ -121,6 +132,9 @@ export function IdeShell({
   const dirtyRef = useRef(false);
   const htmlRef = useRef(html);
   const sceneIdRef = useRef(sceneId);
+  const modeRef = useRef(mode);
+  const closingRef = useRef(false);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
 
   const readOnly = mode !== "read_write";
 
@@ -130,16 +144,46 @@ export function IdeShell({
   useEffect(() => {
     sceneIdRef.current = sceneId;
   }, [sceneId]);
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  useEffect(() => {
+    void patchAppSession({
+      open_project_slug: projectSlug,
+      active_tab_id: callerTabId,
+    }).catch(console.error);
+  }, [projectSlug, callerTabId]);
+
+  // Cross-tab lock notification
+  useEffect(() => {
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel("rq-lock");
+      bc.onmessage = (ev) => {
+        const data = ev.data as { type?: string; slug?: string; tab_id?: string };
+        if (data?.type !== "lock_stolen") return;
+        if (data.slug !== projectSlug) return;
+        if (data.tab_id === callerTabId) return;
+        setMode("read_only");
+      };
+    } catch {
+      /* ignore */
+    }
+    return () => bc?.close();
+  }, [projectSlug, callerTabId]);
 
   // WebSocket heartbeat + WAL channel
   useEffect(() => {
-    const ws = connectProjectSocket(slug, {
+    const ws = connectProjectSocket(projectSlug, {
       onOpen: () => {
-        // Read-only tabs must not hello with the holder session id (that
-        // refreshed orphan locks). Only owning sessions resume via hello.
         if (mode !== "read_write") return;
         ws.send(
-          JSON.stringify({ type: "hello", session_id: callerSessionId })
+          JSON.stringify({
+            type: "hello",
+            session_id: callerSessionId,
+            tab_id: callerTabId,
+          })
         );
       },
       onMessage: (data) => {
@@ -155,7 +199,11 @@ export function IdeShell({
     const hb = window.setInterval(() => {
       if (ws.readyState === WebSocket.OPEN && mode === "read_write") {
         ws.send(
-          JSON.stringify({ type: "heartbeat", session_id: callerSessionId })
+          JSON.stringify({
+            type: "heartbeat",
+            session_id: callerSessionId,
+            tab_id: callerTabId,
+          })
         );
       }
     }, 10_000);
@@ -164,21 +212,21 @@ export function IdeShell({
       ws.close();
       wsRef.current = null;
     };
-  }, [slug, callerSessionId, mode]);
+  }, [projectSlug, callerSessionId, callerTabId, mode]);
 
   const loadScene = useCallback(
     async (id: string) => {
-      const doc = await api.getScene(slug, id);
+      const doc = await api.getScene(projectSlug, id);
       setScene(doc);
+      setRecoverySteps(doc.recovery_steps ?? []);
       setHtml(doc.body_html || "<p></p>");
       checkpointIdRef.current = doc.last_checkpoint_id ?? null;
       dirtyRef.current = false;
       const m = computeMetrics(doc.body_html || "");
       setMetrics(m);
       setBaselineWords(m.words);
-      // recovery_steps: apply in a later polish; M2 loads HTML ground truth
     },
-    [slug]
+    [projectSlug]
   );
 
   useEffect(() => {
@@ -188,12 +236,12 @@ export function IdeShell({
 
   const refreshLore = useCallback(async () => {
     const [active, trash] = await Promise.all([
-      api.listLore(slug),
-      api.listLore(slug, { trashed: true }),
+      api.listLore(projectSlug),
+      api.listLore(projectSlug, { trashed: true }),
     ]);
     setLoreCards(active.cards);
     setLoreTrashed(trash.cards);
-  }, [slug]);
+  }, [projectSlug]);
 
   const refreshRelated = useCallback(async () => {
     if (!sceneId) {
@@ -201,12 +249,12 @@ export function IdeShell({
       return;
     }
     try {
-      const ctx = await api.loreContext(slug, sceneId);
+      const ctx = await api.loreContext(projectSlug, sceneId);
       setLoreRelated(ctx.hits);
     } catch {
       setLoreRelated([]);
     }
-  }, [slug, sceneId]);
+  }, [projectSlug, sceneId]);
 
   useEffect(() => {
     void refreshLore().catch(console.error);
@@ -214,13 +262,13 @@ export function IdeShell({
 
   useEffect(() => {
     void api
-      .getProjectConfig(slug)
+      .getProjectConfig(projectSlug)
       .then((res) => {
         setCustomStyles(res.project.custom_styles);
         setProjectFonts(res.project.project_fonts || []);
       })
       .catch(console.error);
-  }, [slug]);
+  }, [projectSlug]);
 
   useEffect(() => {
     void refreshRelated().catch(console.error);
@@ -229,7 +277,7 @@ export function IdeShell({
   const onCreateLore = useCallback(
     async (category: LoreCategory, name?: string) => {
       if (readOnly) return;
-      const res = await api.createLore(slug, {
+      const res = await api.createLore(projectSlug, {
         category,
         name: name?.trim() || "Untitled",
       });
@@ -237,39 +285,39 @@ export function IdeShell({
       setSelectedLoreId(res.card.id);
       await refreshRelated();
     },
-    [slug, readOnly, refreshLore, refreshRelated]
+    [projectSlug, readOnly, refreshLore, refreshRelated]
   );
 
   const onSaveLore = useCallback(
     async (cardId: string, patch: Partial<LoreCard>) => {
       if (readOnly) return;
-      await api.patchLore(slug, cardId, patch);
+      await api.patchLore(projectSlug, cardId, patch);
       await refreshLore();
       await refreshRelated();
     },
-    [slug, readOnly, refreshLore, refreshRelated]
+    [projectSlug, readOnly, refreshLore, refreshRelated]
   );
 
   const onDeleteLore = useCallback(
     async (cardId: string) => {
       if (readOnly) return;
-      await api.deleteLore(slug, cardId);
+      await api.deleteLore(projectSlug, cardId);
       setSelectedLoreId(null);
       await refreshLore();
       await refreshRelated();
     },
-    [slug, readOnly, refreshLore, refreshRelated]
+    [projectSlug, readOnly, refreshLore, refreshRelated]
   );
 
   const onRestoreLore = useCallback(
     async (cardId: string) => {
       if (readOnly) return;
-      await api.restoreLore(slug, cardId);
+      await api.restoreLore(projectSlug, cardId);
       setSelectedLoreId(cardId);
       await refreshLore();
       await refreshRelated();
     },
-    [slug, readOnly, refreshLore, refreshRelated]
+    [projectSlug, readOnly, refreshLore, refreshRelated]
   );
 
   const checkpoint = useCallback(
@@ -278,7 +326,7 @@ export function IdeShell({
       if (!id || readOnly) return;
       setSaving(true);
       try {
-        const result = (await api.checkpoint(slug, id, {
+        const result = (await api.checkpoint(projectSlug, id, {
           body_html: htmlRef.current,
           title: scene?.meta.title,
           git_commit: Boolean(opts?.gitCommit),
@@ -292,7 +340,7 @@ export function IdeShell({
         setSaving(false);
       }
     },
-    [slug, readOnly, scene?.meta.title]
+    [projectSlug, readOnly, scene?.meta.title]
   );
 
   // 30s auto-checkpoint when dirty
@@ -339,24 +387,24 @@ export function IdeShell({
         );
       } else {
         void api.appendWalSteps(
-          slug,
+          projectSlug,
           sceneIdRef.current,
           steps,
           checkpointIdRef.current
         );
       }
     },
-    [readOnly, slug]
+    [readOnly, projectSlug]
   );
 
   const onReorder = useCallback(
     async (folderRelpath: string, order: string[]) => {
-      await api.reorder(slug, folderRelpath, order);
+      await api.reorder(projectSlug, folderRelpath, order);
       // Optimistically reorder local tree by reloading open tree would be heavier;
       // mutate children order in place.
       setTree((prev) => reorderInTree(prev, order));
     },
-    [slug]
+    [projectSlug]
   );
 
   const onRenameNode = useCallback(
@@ -368,7 +416,7 @@ export function IdeShell({
     ) => {
       if (readOnly) return;
       if (kind === "scene") {
-        const res = await api.patchSceneMeta(slug, id, { title });
+        const res = await api.patchSceneMeta(projectSlug, id, { title });
         setTree((prev) => updateNodeTitle(prev, id, res.meta.title));
         setScene((prev) =>
           prev && prev.id === id
@@ -377,17 +425,17 @@ export function IdeShell({
         );
         return;
       }
-      const res = await api.renameFolder(slug, folderRelpath, title);
+      const res = await api.renameFolder(projectSlug, folderRelpath, title);
       const nextTitle = String(res.folder.title ?? title);
       setTree((prev) => updateNodeTitle(prev, id, nextTitle));
     },
-    [slug, readOnly]
+    [projectSlug, readOnly]
   );
 
   const onSaveMeta = useCallback(
     async (patch: Partial<SceneMeta>) => {
       if (!sceneId) return;
-      const res = await api.patchSceneMeta(slug, sceneId, patch);
+      const res = await api.patchSceneMeta(projectSlug, sceneId, patch);
       setScene((prev) =>
         prev ? { ...prev, meta: res.meta, title: res.meta.title } : prev
       );
@@ -395,7 +443,239 @@ export function IdeShell({
         setTree((prev) => updateSceneTitle(prev, sceneId, String(patch.title)));
       }
     },
-    [slug, sceneId]
+    [projectSlug, sceneId]
+  );
+
+  const closeProject = useCallback(
+    async (opts?: { gitCommit?: boolean }) => {
+      if (closingRef.current) return;
+      closingRef.current = true;
+      setFileBusy(true);
+      try {
+        if (modeRef.current === "read_write" && dirtyRef.current) {
+          await checkpoint({ gitCommit: opts?.gitCommit ?? true });
+        } else if (
+          modeRef.current === "read_write" &&
+          opts?.gitCommit
+        ) {
+          await checkpoint({ gitCommit: true });
+        }
+        if (modeRef.current === "read_write") {
+          try {
+            await api.releaseLock(projectSlug, callerSessionId, callerTabId);
+          } catch {
+            /* best effort */
+          }
+        }
+        try {
+          wsRef.current?.close();
+        } catch {
+          /* ignore */
+        }
+        wsRef.current = null;
+        await patchAppSession({ clear_project: true, active_tab_id: callerTabId });
+        onClose();
+      } finally {
+        setFileBusy(false);
+        closingRef.current = false;
+      }
+    },
+    [checkpoint, projectSlug, callerSessionId, callerTabId, onClose]
+  );
+
+  // Best-effort flush on tab close
+  useEffect(() => {
+    const onBeforeUnload = () => {
+      if (modeRef.current !== "read_write") return;
+      if (dirtyRef.current && sceneIdRef.current) {
+        const body = JSON.stringify({
+          body_html: htmlRef.current,
+          git_commit: false,
+          summary: "beforeunload checkpoint",
+        });
+        try {
+          navigator.sendBeacon(
+            `/api/projects/${encodeSlug(projectSlug)}/scenes/${sceneIdRef.current}/checkpoint`,
+            new Blob([body], { type: "application/json" })
+          );
+        } catch {
+          /* ignore */
+        }
+      }
+      try {
+        navigator.sendBeacon(
+          `/api/projects/${encodeSlug(projectSlug)}/lock/release`,
+          new Blob(
+            [
+              JSON.stringify({
+                session_id: callerSessionId,
+                tab_id: callerTabId,
+              }),
+            ],
+            { type: "application/json" }
+          )
+        );
+      } catch {
+        /* ignore */
+      }
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [projectSlug, callerSessionId, callerTabId]);
+
+  const downloadBackup = useCallback(async () => {
+    const blob = await api.backupProject(projectSlug);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${projectSlug}.rquill`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [projectSlug]);
+
+  const renameProject = useCallback(async () => {
+    const next = window.prompt("Rename project", projectTitle);
+    if (!next?.trim() || next.trim() === projectTitle) return;
+    setFileBusy(true);
+    try {
+      const res = await api.renameProject(
+        projectSlug,
+        next.trim(),
+        callerTabId
+      );
+      setProjectSlug(res.project.slug);
+      setProjectTitle(res.project.title);
+      onProjectMeta?.({ slug: res.project.slug, title: res.project.title });
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFileBusy(false);
+    }
+  }, [projectSlug, projectTitle, callerTabId, onProjectMeta]);
+
+  const deleteProject = useCallback(async () => {
+    if (
+      !window.confirm(
+        `Permanently delete “${projectTitle}”? This cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    if (window.confirm("Download a backup first?")) {
+      try {
+        await downloadBackup();
+      } catch (e) {
+        window.alert(e instanceof Error ? e.message : String(e));
+        return;
+      }
+    }
+    setFileBusy(true);
+    try {
+      if (modeRef.current === "read_write" && dirtyRef.current) {
+        await checkpoint({ gitCommit: false });
+      }
+      await api.deleteProject(projectSlug, callerTabId);
+      try {
+        wsRef.current?.close();
+      } catch {
+        /* ignore */
+      }
+      await patchAppSession({ clear_project: true, active_tab_id: callerTabId });
+      onClose();
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFileBusy(false);
+    }
+  }, [
+    projectTitle,
+    downloadBackup,
+    checkpoint,
+    projectSlug,
+    callerTabId,
+    onClose,
+  ]);
+
+  const onRestoreFile = useCallback(
+    async (file: File) => {
+      setFileBusy(true);
+      try {
+        const asNew = window.confirm(
+          "Restore as a new project? OK = new title, Cancel = overwrite existing."
+        );
+        if (asNew) {
+          const t = window.prompt("Title for restored project");
+          if (!t?.trim()) return;
+          const result = await api.restoreProject(file, {
+            newTitle: t.trim(),
+          });
+          window.alert(
+            `Restored as “${result.title}”. Close and open it from home when ready.`
+          );
+          return;
+        }
+        if (
+          !window.confirm(
+            "Overwrite the project in this backup (closing the current one)?"
+          )
+        ) {
+          return;
+        }
+        await closeProject({ gitCommit: true });
+        const result = await api.restoreProject(file, {
+          confirmOverwrite: true,
+        });
+        window.alert(
+          `Restored “${result.title}”. Open it from the home screen.`
+        );
+      } catch (e) {
+        window.alert(e instanceof Error ? e.message : String(e));
+      } finally {
+        setFileBusy(false);
+      }
+    },
+    [closeProject]
+  );
+
+  const fileActions: FileTabActions = useMemo(
+    () => ({
+      disabled: fileBusy,
+      onNew: () => {
+        void (async () => {
+          await closeProject({ gitCommit: true });
+        })();
+      },
+      onOpen: () => {
+        void closeProject({ gitCommit: true });
+      },
+      onSwitch: () => {
+        void closeProject({ gitCommit: true });
+      },
+      onClose: () => {
+        void closeProject({ gitCommit: true });
+      },
+      onSave: () => {
+        void checkpoint({ gitCommit: true });
+      },
+      onBackup: () => {
+        void downloadBackup().catch((e: Error) => window.alert(e.message));
+      },
+      onRestore: () => restoreInputRef.current?.click(),
+      onRename: () => {
+        void renameProject();
+      },
+      onDelete: () => {
+        void deleteProject();
+      },
+    }),
+    [
+      fileBusy,
+      closeProject,
+      checkpoint,
+      downloadBackup,
+      renameProject,
+      deleteProject,
+    ]
   );
 
   const toggleInspector = useCallback(() => {
@@ -453,16 +733,27 @@ export function IdeShell({
 
   return (
     <div className="flex h-screen flex-col bg-ink-100 text-ink-900">
+      <input
+        ref={restoreInputRef}
+        type="file"
+        accept=".rquill,application/zip"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void onRestoreFile(f);
+        }}
+      />
       <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-ink-200 bg-paper px-3">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => void closeProject({ gitCommit: true })}
             className="font-display text-lg font-semibold tracking-tight text-ink-900"
           >
             RubyQuill
           </button>
-          <span className="truncate text-sm text-ink-500">{title}</span>
+          <span className="truncate text-sm text-ink-500">{projectTitle}</span>
         </div>
         <div className="flex items-center gap-2">
           {mode === "read_only" && (
@@ -518,13 +809,13 @@ export function IdeShell({
             tree={tree}
             selectedSceneId={sceneId}
             readOnly={readOnly}
-            projectSlug={slug}
+            projectSlug={projectSlug}
             onSelectScene={(id) => void selectScene(id)}
             onReorder={onReorder}
             onRenameNode={onRenameNode}
             onSetChapterHeaderImage={async (folderRelpath, headerImage) => {
               if (readOnly) return;
-              await api.patchFolder(slug, {
+              await api.patchFolder(projectSlug, {
                 folder_relpath: folderRelpath,
                 header_image: headerImage ?? undefined,
                 clear_header_image: headerImage === null,
@@ -540,13 +831,16 @@ export function IdeShell({
               html={html}
               editable={!readOnly}
               loreCards={loreCards}
-              projectSlug={slug}
+              projectSlug={projectSlug}
               customStyles={customStyles}
               projectFonts={projectFonts}
+              recoverySteps={recoverySteps}
+              fileActions={fileActions}
               onStylesChange={(s, f) => {
                 setCustomStyles(s);
                 setProjectFonts(f);
               }}
+              onRecoveryApplied={() => setRecoverySteps([])}
               onHtmlChange={onHtmlChange}
               onSteps={onSteps}
               onSave={(opts) => void checkpoint(opts)}
