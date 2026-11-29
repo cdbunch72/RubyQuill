@@ -10,6 +10,7 @@ type Props = {
   editable: boolean;
   projectSlug?: string;
   onLoreCreated?: () => void;
+  onInsertImage?: () => void;
   children: ReactNode;
 };
 
@@ -34,6 +35,7 @@ export function EditorContextMenu({
   editable,
   projectSlug,
   onLoreCreated,
+  onInsertImage,
   children,
 }: Props) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -194,6 +196,14 @@ export function EditorContextMenu({
           })}
           {item("Remove Comment", () =>
             editor.chain().focus().unsetComment().run()
+          )}
+          {item("Insert Image…", () => onInsertImage?.(), !onInsertImage)}
+          {item("Insert Table", () =>
+            editor
+              .chain()
+              .focus()
+              .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+              .run()
           )}
         </ContextMenu.Content>
       </ContextMenu.Portal>

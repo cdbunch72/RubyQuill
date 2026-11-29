@@ -15,11 +15,13 @@ import {
 import { PanelRightClose, PanelRightOpen, Save } from "lucide-react";
 import { api, connectProjectSocket } from "@/api/client";
 import type {
+  CustomStyles,
   LockInfo,
   LoreCard,
   LoreCategory,
   LoreContextHit,
   OpenProjectResult,
+  ProjectFont,
   SceneDocument,
   SceneMeta,
   TreeNode,
@@ -82,7 +84,7 @@ export function IdeShell({
   onForceAcquire,
 }: Props) {
   const [tree, setTree] = useState(openResult.tree.tree);
-  const [lock, setLock] = useState<LockInfo>(openResult.lock);
+  const [, setLock] = useState<LockInfo>(openResult.lock);
   const [mode, setMode] = useState(openResult.mode);
   const [callerSessionId] = useState(
     openResult.caller_session_id || openResult.lock.session_id
@@ -104,6 +106,8 @@ export function IdeShell({
   const [loreTrashed, setLoreTrashed] = useState<LoreCard[]>([]);
   const [loreRelated, setLoreRelated] = useState<LoreContextHit[]>([]);
   const [selectedLoreId, setSelectedLoreId] = useState<string | null>(null);
+  const [customStyles, setCustomStyles] = useState<CustomStyles | undefined>();
+  const [projectFonts, setProjectFonts] = useState<ProjectFont[]>([]);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === "1";
@@ -207,6 +211,16 @@ export function IdeShell({
   useEffect(() => {
     void refreshLore().catch(console.error);
   }, [refreshLore]);
+
+  useEffect(() => {
+    void api
+      .getProjectConfig(slug)
+      .then((res) => {
+        setCustomStyles(res.project.custom_styles);
+        setProjectFonts(res.project.project_fonts || []);
+      })
+      .catch(console.error);
+  }, [slug]);
 
   useEffect(() => {
     void refreshRelated().catch(console.error);
@@ -504,9 +518,18 @@ export function IdeShell({
             tree={tree}
             selectedSceneId={sceneId}
             readOnly={readOnly}
+            projectSlug={slug}
             onSelectScene={(id) => void selectScene(id)}
             onReorder={onReorder}
             onRenameNode={onRenameNode}
+            onSetChapterHeaderImage={async (folderRelpath, headerImage) => {
+              if (readOnly) return;
+              await api.patchFolder(slug, {
+                folder_relpath: folderRelpath,
+                header_image: headerImage ?? undefined,
+                clear_header_image: headerImage === null,
+              });
+            }}
           />
         </Panel>
         <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />
@@ -518,6 +541,12 @@ export function IdeShell({
               editable={!readOnly}
               loreCards={loreCards}
               projectSlug={slug}
+              customStyles={customStyles}
+              projectFonts={projectFonts}
+              onStylesChange={(s, f) => {
+                setCustomStyles(s);
+                setProjectFonts(f);
+              }}
               onHtmlChange={onHtmlChange}
               onSteps={onSteps}
               onSave={(opts) => void checkpoint(opts)}

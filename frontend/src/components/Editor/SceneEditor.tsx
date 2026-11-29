@@ -1,9 +1,20 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
+import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import Typography from "@tiptap/extension-typography";
+import Underline from "@tiptap/extension-underline";
+import TextAlign from "@tiptap/extension-text-align";
+import {
+  Table,
+  TableRow,
+  TableCell,
+  TableHeader,
+} from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
-import type { LoreCard } from "@/api/types";
+import type { CustomStyles, LoreCard, ProjectFont } from "@/api/types";
+import { encodeSlug } from "@/api/client";
+import { projectFontFaceCss } from "@/fonts/core";
 import { SceneBreak } from "./extensions/sceneBreak";
 import { Footnote } from "./extensions/footnote";
 import { Comment } from "./extensions/comment";
@@ -11,15 +22,27 @@ import {
   LoreHighlight,
   refreshLoreHighlight,
 } from "./extensions/loreHighlight";
+import { ParagraphStyle } from "./extensions/paragraphStyle";
+import { CharacterStyle } from "./extensions/characterStyle";
+import { ListStyle } from "./extensions/listStyle";
+import { Figure } from "./extensions/figure";
 import { EditorContextMenu } from "./EditorContextMenu";
 import { LoreHoverOverlay } from "./LoreHoverOverlay";
+import { EditorToolbar } from "./EditorToolbar";
+import { ManageStylesDialog } from "./ManageStylesDialog";
+import { AssetPicker } from "./AssetPicker";
+import { buildStylesheet } from "./styleCss";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 type Props = {
   html: string;
   editable: boolean;
   loreCards?: LoreCard[];
   projectSlug?: string;
+  customStyles?: CustomStyles;
+  projectFonts?: ProjectFont[];
+  onStylesChange?: (styles: CustomStyles, fonts: ProjectFont[]) => void;
   onHtmlChange: (html: string) => void;
   onSteps: (steps: unknown[]) => void;
   onSave: (opts?: { gitCommit?: boolean }) => void;
@@ -31,6 +54,9 @@ export function SceneEditor({
   editable,
   loreCards = [],
   projectSlug,
+  customStyles,
+  projectFonts = [],
+  onStylesChange,
   onHtmlChange,
   onSteps,
   onSave,
@@ -38,6 +64,18 @@ export function SceneEditor({
 }: Props) {
   const applyingExternal = useRef(false);
   const lastHtml = useRef(html);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [styles, setStyles] = useState<CustomStyles | undefined>(customStyles);
+  const [fonts, setFonts] = useState<ProjectFont[]>(projectFonts);
+
+  useEffect(() => {
+    setStyles(customStyles);
+  }, [customStyles]);
+
+  useEffect(() => {
+    setFonts(projectFonts);
+  }, [projectFonts]);
 
   const editor = useEditor({
     extensions: [
@@ -45,6 +83,14 @@ export function SceneEditor({
         heading: { levels: [1, 2, 3] },
       }),
       Typography,
+      Underline,
+      TextAlign.configure({
+        types: ["heading", "paragraph", "blockquote"],
+      }),
+      Table.configure({ resizable: true }),
+      TableRow,
+      TableHeader,
+      TableCell,
       Placeholder.configure({
         placeholder: "Begin the scene…",
       }),
@@ -52,6 +98,10 @@ export function SceneEditor({
       Footnote,
       Comment,
       LoreHighlight,
+      ParagraphStyle,
+      CharacterStyle,
+      ListStyle,
+      Figure,
     ],
     content: html || "<p></p>",
     editable,
@@ -110,6 +160,12 @@ export function SceneEditor({
     return () => window.removeEventListener("keydown", onKey);
   }, [editable, onSave]);
 
+  const styleCss = useMemo(() => buildStylesheet(styles), [styles]);
+  const projectFontCss = useMemo(() => {
+    if (!projectSlug || !fonts.length) return "";
+    return projectFontFaceCss(encodeSlug(projectSlug), fonts);
+  }, [projectSlug, fonts]);
+
   if (!editor) return null;
 
   return (
@@ -118,10 +174,110 @@ export function SceneEditor({
       editable={editable}
       projectSlug={projectSlug}
       onLoreCreated={onLoreCreated}
+      onInsertImage={() => setPickerOpen(true)}
     >
-      <div className="relative h-full overflow-y-auto bg-paper">
-        <EditorContent editor={editor} />
-        <LoreHoverOverlay editor={editor} cards={loreCards} />
+      <div className="flex h-full flex-col bg-paper">
+        <style>{styleCss}</style>
+        {projectFontCss ? <style>{projectFontCss}</style> : null}
+        {projectSlug && (
+          <EditorToolbar
+            editor={editor}
+            editable={editable}
+            styles={styles}
+            onManageStyles={() => setManageOpen(true)}
+            onInsertImage={() => setPickerOpen(true)}
+          />
+        )}
+        <div className="relative min-h-0 flex-1 overflow-y-auto">
+          {editor && (
+            <BubbleMenu
+              editor={editor}
+              options={{ placement: "top" }}
+              className="flex gap-0.5 rounded-md border border-ink-200 bg-paper p-0.5 shadow-md"
+            >
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={() => editor.chain().focus().toggleBold().run()}
+              >
+                B
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs italic"
+                onClick={() => editor.chain().focus().toggleItalic().run()}
+              >
+                I
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs underline"
+                onClick={() => editor.chain().focus().toggleUnderline().run()}
+              >
+                U
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs line-through"
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+              >
+                S
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={() =>
+                  editor.chain().focus().unsetAllMarks().run()
+                }
+              >
+                Clear
+              </Button>
+            </BubbleMenu>
+          )}
+          <EditorContent editor={editor} />
+          <LoreHoverOverlay editor={editor} cards={loreCards} />
+        </div>
+        {projectSlug && (
+          <>
+            <ManageStylesDialog
+              open={manageOpen}
+              onOpenChange={setManageOpen}
+              projectSlug={projectSlug}
+              styles={
+                styles || { paragraph: {}, character: {} }
+              }
+              projectFonts={fonts}
+              onSaved={(s, f) => {
+                setStyles(s);
+                setFonts(f);
+                onStylesChange?.(s, f);
+              }}
+            />
+            <AssetPicker
+              open={pickerOpen}
+              onOpenChange={setPickerOpen}
+              projectSlug={projectSlug}
+              onSelect={(img) => {
+                const src = img.url;
+                editor
+                  .chain()
+                  .focus()
+                  .insertFigure({
+                    src,
+                    alt: img.name,
+                    caption: "",
+                    align: "left",
+                  })
+                  .run();
+              }}
+            />
+          </>
+        )}
       </div>
     </EditorContextMenu>
   );

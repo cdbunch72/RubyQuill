@@ -11,6 +11,7 @@ from typing import Any
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
 from app.fs.paths import PROJECT_CONFIG_NAME, project_root, projects_root, title_to_slug
+from app.fs.styles import default_custom_styles, migrate_custom_styles
 from app.uuid7 import uuid7_str
 
 
@@ -18,7 +19,8 @@ DEFAULT_PROJECT = {
     "author": "local_admin",
     "footnote_placement": "end-of-chapter",
     "compile_targets": ["docx", "odt", "html", "epub"],
-    "custom_styles": {},
+    "custom_styles": default_custom_styles(),
+    "project_fonts": [],
     "lore_bfs": {"max_depth": 2, "max_token_budget": 4000},
 }
 
@@ -53,6 +55,7 @@ def create_project_layout(
         root / "back_matter" / "default",
         root / "back_matter" / "variations",
         root / "assets" / "images",
+        root / "assets" / "fonts",
         root / "_spell",
     ]
     for d in dirs:
@@ -207,4 +210,39 @@ class ProjectService:
         if not pj.is_file():
             raise FileNotFoundError(f"Project not found: {slug}")
         with open(pj, encoding="utf-8") as fh:
-            return json.load(fh)
+            data = json.load(fh)
+        migrated = migrate_custom_styles(data.get("custom_styles"))
+        dirty = migrated != data.get("custom_styles")
+        data["custom_styles"] = migrated
+        if "project_fonts" not in data or not isinstance(data["project_fonts"], list):
+            data["project_fonts"] = []
+            dirty = True
+        # Ensure fonts dir exists for older projects
+        fonts = root / "assets" / "fonts"
+        if not fonts.is_dir():
+            fonts.mkdir(parents=True, exist_ok=True)
+        if dirty:
+            data["updated_at"] = _now_iso()
+            _write_json(pj, data)
+        return data
+
+    def update(self, slug: str, patch: dict[str, Any]) -> dict[str, Any]:
+        data = self.get(slug)
+        allowed = {
+            "custom_styles",
+            "project_fonts",
+            "footnote_placement",
+            "compile_targets",
+            "lore_bfs",
+            "author",
+            "title",
+        }
+        for key, value in patch.items():
+            if key in allowed:
+                data[key] = value
+        if "custom_styles" in patch:
+            data["custom_styles"] = migrate_custom_styles(data["custom_styles"])
+        data["updated_at"] = _now_iso()
+        root = project_root(slug, self.settings)
+        _write_json(root / PROJECT_CONFIG_NAME, data)
+        return data

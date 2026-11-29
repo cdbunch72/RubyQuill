@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap");
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -81,4 +79,73 @@ body {
 
 .ProseMirror:focus {
   outline: none;
+}
+
+.prose-editor table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1em 0;
+  table-layout: fixed;
+}
+
+.prose-editor td,
+.prose-editor th {
+  border: 1px solid #d9dde3;
+  padding: 0.4em 0.6em;
+  vertical-align: top;
+  min-width: 2.5rem;
+}
+
+.prose-editor th {
+  background: #eef0f2;
+  font-weight: 600;
+}
+
+.prose-editor .rq-figure {
+  display: inline-flex;
+  flex-direction: column;
+  max-width: 100%;
+  margin: 0.25em 0.35em;
+  vertical-align: middle;
+}
+
+.prose-editor .rq-figure img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.prose-editor .rq-figure-caption,
+.prose-editor .rq-figure [data-rq-caption] {
+  font-size: 0.85rem;
+  color: #6b7585;
+  border: none;
+  background: transparent;
+  text-align: center;
+  width: 100%;
+  margin-top: 0.25em;
+}
+
+.prose-editor .rq-figure.is-selected {
+  outline: 2px solid #b42318;
+  outline-offset: 2px;
+}
+
+.prose-editor .rq-figure-center {
+  display: flex;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.prose-editor .rq-figure-right {
+  float: right;
+}
+
+.prose-editor ul[data-rq-list-style="dash"] {
+  list-style-type: none;
+}
+
+.prose-editor ul[data-rq-list-style="dash"] > li::before {
+  content: "– ";
+  margin-left: -1.2em;
 }

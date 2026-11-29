@@ -20,7 +20,12 @@ from app.fs.backup_restore import (
 from app.fs.lock import LockService
 from app.fs.paths import normalize_api_slug, resolve_project
 from app.fs.project import ProjectService
-from app.fs.tree import load_manuscript_tree, reorder_children, update_folder_title
+from app.fs.tree import (
+    load_manuscript_tree,
+    reorder_children,
+    update_folder_meta,
+    update_folder_title,
+)
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -52,7 +57,19 @@ class ReorderBody(BaseModel):
 
 class FolderMetaBody(BaseModel):
     folder_relpath: str
-    title: str = Field(min_length=1)
+    title: Optional[str] = Field(default=None, min_length=1)
+    header_image: Optional[str] = None
+    clear_header_image: bool = False
+
+
+class ProjectConfigPatch(BaseModel):
+    custom_styles: Optional[dict[str, Any]] = None
+    project_fonts: Optional[list[dict[str, Any]]] = None
+    footnote_placement: Optional[str] = None
+    compile_targets: Optional[list[str]] = None
+    lore_bfs: Optional[dict[str, Any]] = None
+    author: Optional[str] = None
+    title: Optional[str] = Field(default=None, min_length=1)
 
 
 class CommitBody(BaseModel):
@@ -131,6 +148,24 @@ def get_project(slug: str) -> dict[str, Any]:
         project = ProjectService().get(project_slug)
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"project": project}
+
+
+@router.get("/{slug}/config")
+def get_project_config(slug: str) -> dict[str, Any]:
+    return get_project(slug)
+
+
+@router.patch("/{slug}/config")
+def patch_project_config(slug: str, body: ProjectConfigPatch) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    patch = body.model_dump(exclude_unset=True)
+    try:
+        project = ProjectService().update(project_slug, patch)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"project": project}
 
 
@@ -233,8 +268,20 @@ def patch_folder(slug: str, body: FolderMetaBody) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid folder path")
     if not folder.is_dir():
         raise HTTPException(status_code=404, detail="Folder not found")
+    if body.title is None and not body.clear_header_image and body.header_image is None:
+        raise HTTPException(status_code=400, detail="No folder fields to update")
     try:
-        meta = update_folder_title(folder, body.title)
+        if body.clear_header_image:
+            meta = update_folder_meta(
+                folder, title=body.title, header_image=None
+            )
+        elif body.header_image is not None or body.title is not None:
+            kwargs: dict[str, Any] = {"title": body.title}
+            if body.header_image is not None:
+                kwargs["header_image"] = body.header_image
+            meta = update_folder_meta(folder, **kwargs)
+        else:
+            meta = update_folder_title(folder, body.title or "")
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"folder": meta}

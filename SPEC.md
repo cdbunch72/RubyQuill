@@ -60,7 +60,8 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
 │   ├── default/                    # Auto-glossaries, acknowledgments, author bio
 │   └── variations/                 # Store-specific CTAs (e.g., amazon_kdp/, kobo/, print/)
 └── assets/
-    └── images/                     # Embedded/linked images with color, greyscale, and b&w variants
+    ├── images/                     # Scene/chapter images (color master; greyscale/bw at compile)
+    └── fonts/                      # Project-added Google Fonts (WOFF2 downloads)
 ```
 
 ### Backup / Restore
@@ -121,22 +122,86 @@ Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of 
 
 ## 5. Editor Specification (TipTap / ProseMirror)
 
-### Custom Nodes & Marks:
-1. **Typography:** Smart quotes (`“”`, `‘’`), em-dashes (`--` -> `—`), and ellipses (`...` -> `…`) enabled via TipTap `Typography` extension.
-2. **Scene Markers (Custom Node `<hr data-rq-break="none|minor|major">`):**
-   * Visually rendered in editor as a subtle divider (`none`), blank space (`minor`), or centered glyph/ornament (`major`).
-3. **Footnotes (Custom Inline Node `<sup data-rq-footnote-id="..." data-rq-content="...">`):**
-   * Clicking or hovering opens an inline popover editor for the footnote text. Placement (`end-of-page`, `end-of-scene`, `end-of-chapter`, `end-of-book`) is configured in `rq.project_config.json` for compile time.
-4. **Inline Annotations / Comments (Custom Mark `<mark data-rq-comment="...">`):**
-   * Author notes highlighted in the editor and stripped automatically during manuscript compilation.
-5. **Template / Variable Substitution Pills (`{{ ... }}`):**
-   * Supports Jinja2/Liquid syntax (e.g., `{{ char.vaelen.title }}`, `{{ glossary.characters }}`) rendered either as raw syntax or live-resolved chips.
-6. **Custom Context Menu & Spellcheck:**
-   * Disable default browser context menu (`e.preventDefault()`).
-   * Use backend Hunspell checker merged with an **auto-populated project dictionary** containing all Character, Location, and Lore names/aliases.
-   * Right-click menu provides: Spellcheck suggestions, *"Add to Dictionary"*, *"Create Lore Card from Selection"*, Cut/Copy/Paste, and Insert Footnote/Comment/Scene Break.
+### A. Editor Chrome
+* **Fixed toolbar** above the canvas (styles always visible) **and** a TipTap **BubbleMenu** on non-empty selection for quick inline marks.
+* Toolbar groups: **Styles | Inline | Block | Lists | Tables | Insert**.
+* Insert group: Scene Break, Footnote, Comment, Image (shared asset picker).
 
-### Live Status Bar Metrics:
+### B. Named Styles (`custom_styles` in `rq.project_config.json`)
+Word-like **paragraph** and **character** styles. Built-ins are editable but not deletable; user styles support full CRUD. Manage Styles modal from the styles dropdown.
+
+**Built-in paragraph:** `Normal`, `Heading 1`, `Heading 2`, `Heading 3`, `Block Quote`.  
+**Built-in character:** `Emphasis`, `Strong Emphasis`.
+
+Each style entry:
+
+```json
+{
+  "name": "Normal",
+  "builtin": true,
+  "based_on": null,
+  "next_style": "normal",
+  "attrs": {
+    "font_family": "Source Serif 4",
+    "font_size_pt": 12,
+    "font_weight": 400,
+    "italic": false,
+    "underline": false,
+    "line_height": 1.75,
+    "space_before_em": 0,
+    "space_after_em": 0.85,
+    "align": "left",
+    "indent_em": 0,
+    "first_line_indent_em": 0
+  },
+  "export": {
+    "docx_style": "Normal",
+    "odt_style": "Standard",
+    "css_class": "rq-normal",
+    "html_tag": "p"
+  }
+}
+```
+
+HTML ground truth: `<p data-rq-style="normal">…</p>`, `<span data-rq-char-style="emphasis">…</span>`. Milestone 4 consumes `export` maps (no second style model).
+
+### C. Fonts
+* **Core (bundled WOFF2, 10):** Source Serif 4, Libre Baskerville, EB Garamond, Crimson Pro, Source Sans 3, IBM Plex Sans, Open Sans, Source Code Pro, IBM Plex Mono, Noto Emoji.
+* Default `Normal` font: **Source Serif 4**. No OS/system fonts in the picker (licensing).
+* **Project fonts:** add from Google Fonts; on add, download WOFF2 into `assets/fonts/<family>/` and record in `project_fonts`. Picker = core ∪ project-added.
+* App chrome uses the same bundled Plex Sans + Source Serif (no CDN dependency).
+
+```json
+"project_fonts": [
+  {
+    "id": "0195...",
+    "family": "Literata",
+    "source": "google",
+    "weights": [400, 600],
+    "files": ["assets/fonts/Literata/400.woff2", "assets/fonts/Literata/600.woff2"]
+  }
+]
+```
+
+### D. Lists & Tables
+* **Lists:** unordered styles `disc|circle|square|dash|none`; ordered `decimal|lower-alpha|upper-alpha|lower-roman|upper-roman`; nest/unnest; restart / continue numbering. Persist as `data-rq-list-style` on `<ul>`/`<ol>`.
+* **Tables:** insert N×M; add/delete row/col; header row; cell align; delete table. **Merge/split deferred.**
+
+### E. Images & Assets
+* Shared **AssetPicker** browses `assets/images/` (upload into library separately). Used for scene Insert Image and chapter `header_image`.
+* Editor node: inline-capable figure/image with project-relative `src`, `alt`, `caption`, align/width. Clipboard paste deferred.
+* Color master in editor; **greyscale/bw generated at compile** (Milestone 4).
+
+### F. Custom Nodes & Marks
+1. **Typography:** Smart quotes (`“”`, `‘’`), em-dashes (`--` -> `—`), and ellipses (`...` -> `…`) via TipTap `Typography`.
+2. **Scene Markers** `<hr data-rq-break="none|minor|major">`.
+3. **Footnotes** `<sup data-rq-footnote-id="..." data-rq-content="...">`.
+4. **Comments** `<mark data-rq-comment="...">` (stripped at compile).
+5. **Underline** mark; text align on blocks.
+6. **Template / Variable Substitution Pills (`{{ ... }}`)** (v2 stub).
+7. **Custom Context Menu & Spellcheck:** suggestions, Add to Dictionary, Create Lore Card, Cut/Copy/Paste, Insert Footnote/Comment/Scene Break/Image/Table.
+
+### G. Live Status Bar Metrics
 Single-pass background counter stripping HTML tags, comments, and annotations, unescaping entities, and treating em-dashes (`—`) as word boundaries:
 * **Whitespace Words:** Scene count, Chapter count, Total count, Session delta.
 * **Publishing Page Estimate:** `(Total Characters including spaces / 6) / 250`.
@@ -213,5 +278,6 @@ Single-pass background counter stripping HTML tags, comments, and annotations, u
 ## 9. Implementation Milestones for Cursor
 * **Milestone 1:** Project scaffolding, filesystem engine, UUIDv7 generator, `_folder.json` tree loader, `.rq.lock` session lock, and atomic checkpoint + `.ndjson` WAL saver + Git auto-commit.
 * **Milestone 2:** 3-Pane React UI (`Binder` | `TipTap Editor` | collapsible `Story Bible Inspector`), default editor width ~50% of horizontal space (grows when inspector collapses), drag-and-drop binder reordering, live word/page/token counters, and custom nodes (Scene Breaks, Footnotes, Inline Comments).
+* **Milestone 2.5:** Editor toolbar + bubble menu; named paragraph/character styles with export maps; bundled core fonts + project Google Font downloads; list style gallery; tables; shared image asset picker (scene + chapter header); figure+caption nodes.
 * **Milestone 3:** Story Bible CRUD (Characters, Locations, Lore), TipTap keyword highlighting + HoverCards, BFS indirect reference graph calculator, and Hunspell backend spellcheck with custom project dictionary.
-* **Milestone 4:** Jinja2/Liquid template pass, auto-glossary generator, front/backmatter variation selector, Pandoc `.docx`/`.odt`/`.epub` compiler, and polished `.rquill` backup/restore UX.
+* **Milestone 4:** Jinja2/Liquid template pass, auto-glossary generator, front/backmatter variation selector, Pandoc `.docx`/`.odt`/`.epub` compiler (consumes style/font export maps; greyscale/bw image variants), and polished `.rquill` backup/restore UX.

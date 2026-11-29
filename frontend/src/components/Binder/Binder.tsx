@@ -17,6 +17,7 @@ import { CSS } from "@dnd-kit/utilities";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { ChevronDown, ChevronRight, FileText, Folder } from "lucide-react";
 import type { TreeNode } from "@/api/types";
+import { AssetPicker } from "@/components/Editor/AssetPicker";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ type Props = {
   tree: TreeNode;
   selectedSceneId: string | null;
   readOnly?: boolean;
+  projectSlug?: string;
   onSelectScene: (sceneId: string) => void;
   onReorder: (folderRelpath: string, order: string[]) => Promise<void>;
   onRenameNode: (
@@ -33,6 +35,10 @@ type Props = {
     id: string,
     folderRelpath: string,
     title: string
+  ) => Promise<void>;
+  onSetChapterHeaderImage?: (
+    folderRelpath: string,
+    headerImage: string | null
   ) => Promise<void>;
 };
 
@@ -97,13 +103,15 @@ function SortableRow({
   selected,
   onClick,
   trailing,
-  kind: _kind,
+  kind,
   editing,
   draft,
   onDraftChange,
   onCommit,
   onCancel,
   onStartRename,
+  onSetHeaderImage,
+  onClearHeaderImage,
   disabled,
 }: {
   id: string;
@@ -120,6 +128,8 @@ function SortableRow({
   onCommit: () => void;
   onCancel: () => void;
   onStartRename: () => void;
+  onSetHeaderImage?: () => void;
+  onClearHeaderImage?: () => void;
   disabled?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
@@ -175,6 +185,24 @@ function SortableRow({
           >
             Rename
           </ContextMenu.Item>
+          {kind === "chapter" && onSetHeaderImage && (
+            <ContextMenu.Item
+              disabled={disabled}
+              className={menuItemClass()}
+              onSelect={() => onSetHeaderImage()}
+            >
+              Set header image…
+            </ContextMenu.Item>
+          )}
+          {kind === "chapter" && onClearHeaderImage && (
+            <ContextMenu.Item
+              disabled={disabled}
+              className={menuItemClass()}
+              onSelect={() => onClearHeaderImage()}
+            >
+              Clear header image
+            </ContextMenu.Item>
+          )}
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>
@@ -185,12 +213,15 @@ export function Binder({
   tree,
   selectedSceneId,
   readOnly = false,
+  projectSlug,
   onSelectScene,
   onReorder,
   onRenameNode,
+  onSetChapterHeaderImage,
 }: Props) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [headerPickerPath, setHeaderPickerPath] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
   );
@@ -388,6 +419,20 @@ export function Binder({
                                     chapter.title
                                   )
                                 }
+                                onSetHeaderImage={
+                                  projectSlug && onSetChapterHeaderImage
+                                    ? () => setHeaderPickerPath(chapterPath)
+                                    : undefined
+                                }
+                                onClearHeaderImage={
+                                  onSetChapterHeaderImage
+                                    ? () =>
+                                        void onSetChapterHeaderImage(
+                                          chapterPath,
+                                          null
+                                        )
+                                    : undefined
+                                }
                                 trailing={
                                   <button
                                     type="button"
@@ -478,6 +523,21 @@ export function Binder({
           })}
         </div>
       </ScrollArea>
+      {projectSlug && (
+        <AssetPicker
+          open={!!headerPickerPath}
+          onOpenChange={(o) => {
+            if (!o) setHeaderPickerPath(null);
+          }}
+          projectSlug={projectSlug}
+          onSelect={(img) => {
+            if (headerPickerPath && onSetChapterHeaderImage) {
+              void onSetChapterHeaderImage(headerPickerPath, img.path);
+            }
+            setHeaderPickerPath(null);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,9 +1,13 @@
 import type {
+  AssetImage,
+  CoreFont,
+  CustomStyles,
   LoreCard,
   LoreCategory,
   LoreContextResult,
   OpenProjectResult,
   ProjectConfig,
+  ProjectFont,
   ProjectSummary,
   SceneDocument,
   SceneMeta,
@@ -203,6 +207,104 @@ export const api = {
         method: "POST",
         body: JSON.stringify({ word }),
       }
+    ),
+
+  getProjectConfig: (slug: string) =>
+    request<{ project: ProjectConfig }>(
+      `/api/projects/${encodeSlug(slug)}/config`
+    ),
+
+  patchProjectConfig: (
+    slug: string,
+    body: {
+      custom_styles?: CustomStyles;
+      project_fonts?: ProjectFont[];
+      footnote_placement?: string;
+      title?: string;
+    }
+  ) =>
+    request<{ project: ProjectConfig }>(
+      `/api/projects/${encodeSlug(slug)}/config`,
+      { method: "PATCH", body: JSON.stringify(body) }
+    ),
+
+  listImages: (slug: string) =>
+    request<{ images: AssetImage[] }>(
+      `/api/projects/${encodeSlug(slug)}/assets/images`
+    ),
+
+  uploadImage: async (slug: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(
+      `/api/projects/${encodeSlug(slug)}/assets/images`,
+      { method: "POST", body: form }
+    );
+    if (!res.ok) {
+      let detail = res.statusText;
+      try {
+        const body = await res.json();
+        detail =
+          typeof body.detail === "string"
+            ? body.detail
+            : JSON.stringify(body.detail ?? body);
+      } catch {
+        /* ignore */
+      }
+      throw new Error(detail || `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<{ image: AssetImage }>;
+  },
+
+  imageUrl: (slug: string, name: string) =>
+    `/api/projects/${encodeSlug(slug)}/assets/images/${encodeURIComponent(name)}`,
+
+  listProjectFonts: (slug: string) =>
+    request<{ core: CoreFont[]; project_fonts: ProjectFont[] }>(
+      `/api/projects/${encodeSlug(slug)}/fonts`
+    ),
+
+  addGoogleFont: (slug: string, family: string, weights?: number[]) =>
+    request<{ font: ProjectFont; project_fonts: ProjectFont[] }>(
+      `/api/projects/${encodeSlug(slug)}/fonts/google`,
+      {
+        method: "POST",
+        body: JSON.stringify({ family, weights: weights ?? [400, 700] }),
+      }
+    ),
+
+  deleteProjectFont: (slug: string, fontId: string) =>
+    request<{ deleted: boolean; project_fonts: ProjectFont[] }>(
+      `/api/projects/${encodeSlug(slug)}/fonts/${encodeURIComponent(fontId)}`,
+      { method: "DELETE" }
+    ),
+
+  searchGoogleFonts: (q: string, limit = 25) =>
+    request<{
+      results: {
+        id: string;
+        family: string;
+        category?: string;
+        variants?: number[];
+      }[];
+    }>(
+      `/api/fonts/google/search?q=${encodeURIComponent(q)}&limit=${limit}`
+    ),
+
+  coreFonts: () => request<{ fonts: CoreFont[] }>("/api/fonts/core"),
+
+  patchFolder: (
+    slug: string,
+    body: {
+      folder_relpath: string;
+      title?: string;
+      header_image?: string | null;
+      clear_header_image?: boolean;
+    }
+  ) =>
+    request<{ folder: Record<string, unknown> }>(
+      `/api/projects/${encodeSlug(slug)}/tree/folder`,
+      { method: "PATCH", body: JSON.stringify(body) }
     ),
 };
 

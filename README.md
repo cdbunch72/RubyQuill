@@ -2,7 +2,7 @@
 
 Local filesystem-first story IDE for drafting, worldbuilding, and manuscript export.
 
-See [`SPEC.md`](./SPEC.md) for the full architecture. This repo includes **Milestone 1** (filesystem engine, XDG config, WAL, backup/restore), **Milestone 2** (3-pane IDE: Binder | TipTap | collapsible Inspector, DnD reorder, metrics, custom nodes), and **Milestone 3** (Story Bible CRUD, lore highlighting + HoverCards, BFS context, Hunspell spellcheck).
+See [`SPEC.md`](./SPEC.md) for the full architecture. This repo includes **Milestone 1** (filesystem engine, XDG config, WAL, backup/restore), **Milestone 2** (3-pane IDE: Binder | TipTap | collapsible Inspector, DnD reorder, metrics, custom nodes), **Milestone 2.5** (editor toolbar, named styles, bundled fonts + project Google Fonts, lists/tables, image asset picker), and **Milestone 3** (Story Bible CRUD, lore highlighting + HoverCards, BFS context, Hunspell spellcheck).
 
 ## Stack
 
@@ -59,6 +59,13 @@ cd backend && source .venv/bin/activate && pytest -q
 | GET/PATCH/DELETE | `/api/projects/{slug}/lore/{id}` | Get / update / soft-delete card |
 | POST | `/api/projects/{slug}/lore/{id}/restore` | Restore card from trash |
 | GET | `/api/projects/{slug}/lore/context?scene_id=` | BFS lore context for a scene |
+| GET/PATCH | `/api/projects/{slug}/config` | Project config (`custom_styles`, `project_fonts`, …) |
+| GET/POST | `/api/projects/{slug}/assets/images` | List / upload images |
+| GET | `/api/projects/{slug}/assets/images/{name}` | Serve image |
+| GET | `/api/projects/{slug}/fonts` | Core + project font catalog |
+| POST | `/api/projects/{slug}/fonts/google` | Download Google Font into `assets/fonts/` |
+| GET | `/api/fonts/core` | Bundled core font list |
+| GET | `/api/fonts/google/search?q=` | Search Google Fonts catalog |
 | POST | `/api/projects/{slug}/spellcheck` | Check words against Hunspell + project/lore dictionary |
 | POST | `/api/projects/{slug}/spellcheck/dictionary` | Add word to `_spell/project.dic` |
 | WS | `/ws/projects/{slug}` | Heartbeat + WAL + checkpoint streaming |

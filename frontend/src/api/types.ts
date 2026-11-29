@@ -6,13 +6,70 @@ export type ProjectSummary = {
   updated_at?: string;
 };
 
+export type StyleExportMap = {
+  docx_style: string;
+  odt_style: string;
+  css_class: string;
+  html_tag: string;
+};
+
+export type StyleAttrs = {
+  font_family?: string;
+  font_size_pt?: number;
+  font_weight?: number;
+  italic?: boolean;
+  underline?: boolean;
+  line_height?: number;
+  space_before_em?: number;
+  space_after_em?: number;
+  align?: "left" | "center" | "right" | "justify";
+  indent_em?: number;
+  first_line_indent_em?: number;
+};
+
+export type NamedStyle = {
+  name: string;
+  builtin?: boolean;
+  based_on?: string | null;
+  next_style?: string | null;
+  attrs: StyleAttrs;
+  export: StyleExportMap;
+};
+
+export type CustomStyles = {
+  paragraph: Record<string, NamedStyle>;
+  character: Record<string, NamedStyle>;
+};
+
+export type ProjectFont = {
+  id: string;
+  family: string;
+  source: string;
+  weights: number[];
+  files: string[];
+};
+
 export type ProjectConfig = {
   id: string;
   slug: string;
   title: string;
   author?: string;
   footnote_placement?: string;
+  custom_styles?: CustomStyles;
+  project_fonts?: ProjectFont[];
   [key: string]: unknown;
+};
+
+export type AssetImage = {
+  name: string;
+  path: string;
+  size: number;
+  url: string;
+};
+
+export type CoreFont = {
+  family: string;
+  role: string;
 };
 
 export type LockInfo = {

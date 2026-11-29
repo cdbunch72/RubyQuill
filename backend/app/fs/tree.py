@@ -75,6 +75,25 @@ def reorder_children(folder_dir: Path, order: list[str]) -> dict[str, Any]:
     return meta
 
 
+def update_folder_meta(
+    folder_dir: Path,
+    *,
+    title: str | None = None,
+    header_image: str | None | object = ...,
+) -> dict[str, Any]:
+    """Update folder fields. Pass ``header_image`` explicitly (incl. None to clear)."""
+    meta = _read_folder(folder_dir / "_folder.json")
+    if title is not None:
+        cleaned = title.strip()
+        if not cleaned:
+            raise ValueError("title must not be empty")
+        meta["title"] = cleaned
+    if header_image is not ...:
+        meta["header_image"] = header_image
+    write_folder_meta(folder_dir, meta)
+    return meta
+
+
 def update_folder_title(folder_dir: Path, title: str) -> dict[str, Any]:
     meta = _read_folder(folder_dir / "_folder.json")
     cleaned = title.strip()
