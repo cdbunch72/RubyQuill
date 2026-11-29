@@ -172,7 +172,33 @@ function getThemeState(): ThemeState {
   const editPage = getEditPage();
   const resolved = getAppliedTheme();
   const darkChrome = resolveChrome(preference) === "dark";
-  return { preference, editPage, resolved, darkChrome };
+  const state = { preference, editPage, resolved, darkChrome };
+  // #region agent log
+  {
+    const g = globalThis as unknown as { __rqThemeSnapCount?: number };
+    g.__rqThemeSnapCount = (g.__rqThemeSnapCount || 0) + 1;
+    const n = g.__rqThemeSnapCount;
+    if (n <= 5 || n === 50 || n === 200 || n % 500 === 0) {
+      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Debug-Session-Id": "c80e2d",
+        },
+        body: JSON.stringify({
+          sessionId: "c80e2d",
+          runId: "pre-fix",
+          hypothesisId: "A",
+          location: "theme.ts:getThemeState",
+          message: "getThemeState snapshot call",
+          data: { n, state, newObjectEveryCall: true },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+    }
+  }
+  // #endregion
+  return state;
 }
 
 export function useTheme(): ThemeState & {
@@ -208,7 +234,50 @@ export function useTheme(): ThemeState & {
 /** Boot: migrate, apply, and follow OS when preference is system. */
 export function useThemeBoot(): void {
   useEffect(() => {
-    syncThemeFromStorage();
+    // #region agent log
+    fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "c80e2d",
+      },
+      body: JSON.stringify({
+        sessionId: "c80e2d",
+        runId: "pre-fix",
+        hypothesisId: "C",
+        location: "theme.ts:useThemeBoot",
+        message: "theme boot effect start",
+        data: {
+          pref: localStorage.getItem(THEME_STORAGE_KEY),
+          edit: localStorage.getItem(EDIT_PAGE_STORAGE_KEY),
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+    try {
+      syncThemeFromStorage();
+    } catch (err) {
+      // #region agent log
+      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Debug-Session-Id": "c80e2d",
+        },
+        body: JSON.stringify({
+          sessionId: "c80e2d",
+          runId: "pre-fix",
+          hypothesisId: "C",
+          location: "theme.ts:useThemeBoot",
+          message: "syncThemeFromStorage threw",
+          data: { err: String(err) },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
+      throw err;
+    }
 
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const onChange = () => {
