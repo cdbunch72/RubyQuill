@@ -20,6 +20,15 @@
   --rq-page-muted: #6b7585;
   --rq-page-table-border: #d9dde3;
   --rq-page-table-head: #eef0f2;
+  /* Semantic font colors — cream / light pages */
+  --rq-fg-red: #b42318;
+  --rq-fg-green: #166534;
+  --rq-fg-blue: #1d4ed8;
+  --rq-fg-yellow: #a16207;
+  --rq-fg-orange: #c2410c;
+  --rq-fg-purple: #6d28d9;
+  --rq-fg-brown: #78350f;
+  --rq-fg-grey: #4b5563;
   color: var(--rq-ink-900);
   background: var(--rq-ink-100);
   font-family: "IBM Plex Sans", system-ui, sans-serif;
@@ -51,6 +60,15 @@
   --rq-page-muted: #9a958c;
   --rq-page-table-border: #3a3a42;
   --rq-page-table-head: #2a2a30;
+  /* Semantic font colors — dark page */
+  --rq-fg-red: #f97066;
+  --rq-fg-green: #4ade80;
+  --rq-fg-blue: #60a5fa;
+  --rq-fg-yellow: #fbbf24;
+  --rq-fg-orange: #fb923c;
+  --rq-fg-purple: #c4b5fd;
+  --rq-fg-brown: #d4a574;
+  --rq-fg-grey: #9ca3af;
 }
 
 /* Sepia: dark chrome + cream page */
@@ -76,6 +94,32 @@ body {
 
 .prose-editor p {
   margin: 0 0 0.85em;
+}
+
+/* Semantic font-color marks */
+.prose-editor [data-rq-color="red"] {
+  color: var(--rq-fg-red);
+}
+.prose-editor [data-rq-color="green"] {
+  color: var(--rq-fg-green);
+}
+.prose-editor [data-rq-color="blue"] {
+  color: var(--rq-fg-blue);
+}
+.prose-editor [data-rq-color="yellow"] {
+  color: var(--rq-fg-yellow);
+}
+.prose-editor [data-rq-color="orange"] {
+  color: var(--rq-fg-orange);
+}
+.prose-editor [data-rq-color="purple"] {
+  color: var(--rq-fg-purple);
+}
+.prose-editor [data-rq-color="brown"] {
+  color: var(--rq-fg-brown);
+}
+.prose-editor [data-rq-color="grey"] {
+  color: var(--rq-fg-grey);
 }
 
 /* Marks must win over paragraph styles that set font-weight / font-style */

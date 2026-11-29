@@ -24,8 +24,14 @@ import {
 } from "./extensions/loreHighlight";
 import { ParagraphStyle } from "./extensions/paragraphStyle";
 import { CharacterStyle } from "./extensions/characterStyle";
+import { FontColor } from "./extensions/fontColor";
 import { ListStyle } from "./extensions/listStyle";
 import { Figure } from "./extensions/figure";
+import { FontColorPicker } from "./FontColorPicker";
+import {
+  normalizeFontColor,
+  type FontColorValue,
+} from "@/lib/fontColors";
 import { EditorContextMenu } from "./EditorContextMenu";
 import { LoreHoverOverlay } from "./LoreHoverOverlay";
 import { EditorToolbar, type FileTabActions } from "./EditorToolbar";
@@ -112,6 +118,7 @@ export function SceneEditor({
       LoreHighlight,
       ParagraphStyle,
       CharacterStyle,
+      FontColor,
       ListStyle,
       Figure,
     ],
@@ -252,12 +259,28 @@ export function SceneEditor({
               >
                 S
               </Button>
+              <FontColorPicker
+                value={
+                  (normalizeFontColor(
+                    editor.getAttributes("fontColor").value
+                  ) as FontColorValue | null) ?? null
+                }
+                onChange={(v) => {
+                  if (v) editor.chain().focus().setFontColor(v).run();
+                  else editor.chain().focus().unsetFontColor().run();
+                }}
+              />
               <Button
                 size="sm"
                 variant="ghost"
                 className="h-7 px-2 text-xs"
                 onClick={() =>
-                  editor.chain().focus().unsetAllMarks().run()
+                  editor
+                    .chain()
+                    .focus()
+                    .unsetFontColor()
+                    .unsetAllMarks()
+                    .run()
                 }
               >
                 Clear

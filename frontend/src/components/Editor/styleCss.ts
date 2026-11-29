@@ -1,4 +1,10 @@
 import type { CustomStyles, NamedStyle, StyleAttrs } from "@/api/types";
+import {
+  fontColorCssVar,
+  isCustomHex,
+  isNamedFontColor,
+  normalizeFontColor,
+} from "@/lib/fontColors";
 
 /** Emit CSS only for attrs that are explicitly set (sparse / inherit model). */
 function styleRule(selector: string, style: NamedStyle): string {
@@ -23,6 +29,14 @@ function styleRule(selector: string, style: NamedStyle): string {
   // Booleans: only emit when true (never force normal/unweighted)
   if (a.italic === true) decls.push("font-style: italic");
   if (a.underline === true) decls.push("text-decoration: underline");
+  if (Object.prototype.hasOwnProperty.call(a, "color") && a.color) {
+    const color = normalizeFontColor(a.color);
+    if (color && isNamedFontColor(color)) {
+      decls.push(`color: ${fontColorCssVar(color)}`);
+    } else if (color && isCustomHex(color)) {
+      decls.push(`color: ${color}`);
+    }
+  }
   if (
     Object.prototype.hasOwnProperty.call(a, "line_height") &&
     a.line_height != null

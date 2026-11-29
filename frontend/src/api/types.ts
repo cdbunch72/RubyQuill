@@ -19,6 +19,8 @@ export type StyleAttrs = {
   font_weight?: number;
   italic?: boolean;
   underline?: boolean;
+  /** Named token (red|green|…) or fixed #rrggbb. */
+  color?: string;
   line_height?: number;
   space_before_em?: number;
   space_after_em?: number;

@@ -9,6 +9,8 @@ import type {
 } from "@/api/types";
 import { CORE_FONTS } from "@/fonts/core";
 import { Button } from "@/components/ui/button";
+import { FontColorPicker } from "./FontColorPicker";
+import { normalizeFontColor } from "@/lib/fontColors";
 
 type StyleKind = "paragraph" | "character";
 
@@ -272,6 +274,28 @@ export function ManageStylesDialog({
             />
             Underline
           </label>
+        </div>
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs text-ink-500">Font color</span>
+            {current.attrs.color != null && (
+              <button
+                type="button"
+                className="text-[10px] text-ink-500 underline"
+                onClick={() => clearAttr("color")}
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <FontColorPicker
+            compact={false}
+            value={normalizeFontColor(current.attrs.color)}
+            onChange={(v) => {
+              if (v) setAttr("color", v);
+              else clearAttr("color");
+            }}
+          />
         </div>
         {kind === "paragraph" && (
           <>

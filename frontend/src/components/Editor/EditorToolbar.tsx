@@ -23,7 +23,9 @@ import {
 } from "lucide-react";
 import type { CustomStyles } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { normalizeFontColor } from "@/lib/fontColors";
 import { cn } from "@/lib/utils";
+import { FontColorPicker } from "./FontColorPicker";
 import {
   ORDERED_STYLES,
   UNORDERED_STYLES,
@@ -121,13 +123,16 @@ export function EditorToolbar({
 }: Props) {
   const [tab, setTab] = useState<TabId>("home");
 
-  useEditorState({
+  const editorUi = useEditorState({
     editor,
     selector: ({ editor: ed }) => ({
       bold: ed?.isActive("bold"),
       italic: ed?.isActive("italic"),
       underline: ed?.isActive("underline"),
       strike: ed?.isActive("strike"),
+      fontColor: normalizeFontColor(
+        ed?.getAttributes("fontColor")?.value
+      ),
       bullet: ed?.isActive("bulletList"),
       ordered: ed?.isActive("orderedList"),
       quote: ed?.isActive("blockquote"),
@@ -347,11 +352,25 @@ export function EditorToolbar({
             >
               <Strikethrough className="h-3.5 w-3.5" />
             </ToolBtn>
+            <FontColorPicker
+              disabled={disabled}
+              value={editorUi?.fontColor ?? null}
+              onChange={(v) => {
+                if (v) editor.chain().focus().setFontColor(v).run();
+                else editor.chain().focus().unsetFontColor().run();
+              }}
+            />
             <ToolBtn
               title="Clear formatting"
               disabled={disabled}
               onClick={() =>
-                editor.chain().focus().unsetAllMarks().clearNodes().run()
+                editor
+                  .chain()
+                  .focus()
+                  .unsetFontColor()
+                  .unsetAllMarks()
+                  .clearNodes()
+                  .run()
               }
             >
               <RemoveFormatting className="h-3.5 w-3.5" />
