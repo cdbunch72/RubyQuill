@@ -18,69 +18,6 @@ export default function App() {
   const [bootError, setBootError] = useState<string | null>(null);
   useThemeBoot();
 
-  // #region agent log
-  useEffect(() => {
-    const onErr = (ev: ErrorEvent) => {
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
-        },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "pre-fix",
-          hypothesisId: "B",
-          location: "App.tsx:window.error",
-          message: "uncaught error",
-          data: { msg: ev.message, stack: ev.error?.stack?.slice?.(0, 500) },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-    };
-    const onRej = (ev: PromiseRejectionEvent) => {
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
-        },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "pre-fix",
-          hypothesisId: "B",
-          location: "App.tsx:unhandledrejection",
-          message: "unhandled rejection",
-          data: { reason: String(ev.reason) },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-    };
-    window.addEventListener("error", onErr);
-    window.addEventListener("unhandledrejection", onRej);
-    fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Debug-Session-Id": "c80e2d",
-      },
-      body: JSON.stringify({
-        sessionId: "c80e2d",
-        runId: "pre-fix",
-        hypothesisId: "D",
-        location: "App.tsx:mount",
-        message: "App mounted",
-        data: { booting, hasSession: !!session },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    return () => {
-      window.removeEventListener("error", onErr);
-      window.removeEventListener("unhandledrejection", onRej);
-    };
-  }, []);
-  // #endregion
-
   useEffect(() => {
     let cancelled = false;
     void ensureAppSession()

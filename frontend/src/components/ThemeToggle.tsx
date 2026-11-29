@@ -15,31 +15,6 @@ type Props = {
 export function ThemeToggle({ className, hideEditToggle }: Props) {
   const { preference, editPage, darkChrome, setPreference, setEditPage } =
     useTheme();
-  // #region agent log
-  {
-    const g = globalThis as unknown as { __rqThemeToggleRenders?: number };
-    g.__rqThemeToggleRenders = (g.__rqThemeToggleRenders || 0) + 1;
-    const n = g.__rqThemeToggleRenders;
-    if (n <= 5 || n === 50 || n === 200) {
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
-        },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "post-fix",
-          hypothesisId: "A",
-          location: "ThemeToggle.tsx:render",
-          message: "ThemeToggle render",
-          data: { n, preference, editPage, darkChrome },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-    }
-  }
-  // #endregion
 
   return (
     <div className={cn("flex items-center gap-1.5", className)}>
