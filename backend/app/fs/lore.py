@@ -288,6 +288,11 @@ def soft_delete_card(
     trash_payload = {
         "trash_type": "lore_card",
         "original_relpath": original_relpath,
+        "original_parent_title": {
+            "character": "Characters",
+            "location": "Locations",
+            "lore": "Lore",
+        }.get(category, "Lore"),
         "deleted_at": _now_iso(),
         "card": card,
     }

@@ -13,6 +13,7 @@ import type {
   SceneDocument,
   SceneMeta,
   SpellcheckResult,
+  TrashItem,
   TreeNode,
 } from "./types";
 
@@ -294,6 +295,60 @@ export const api = {
         method: "POST",
         body: JSON.stringify(body),
       }
+    ),
+
+  moveTreeNode: (
+    slug: string,
+    body: {
+      kind: "section" | "chapter" | "scene";
+      id: string;
+      from_parent_relpath: string;
+      to_parent_relpath: string;
+      after_id?: string | null;
+    }
+  ) =>
+    request<{
+      kind: string;
+      id: string;
+      from_parent_order: string[];
+      to_parent_order: string[];
+      from_parent_relpath: string;
+      to_parent_relpath: string;
+    }>(`/api/projects/${encodeSlug(slug)}/tree/move`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  deleteTreeNode: (
+    slug: string,
+    body: {
+      kind: "section" | "chapter" | "scene";
+      id: string;
+      section_id?: string;
+      parent_relpath?: string;
+    }
+  ) =>
+    request<{ trashed?: unknown[]; trashed_scenes?: unknown[] }>(
+      `/api/projects/${encodeSlug(slug)}/tree/delete`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+
+  listTrash: (slug: string) =>
+    request<{ items: TrashItem[] }>(`/api/projects/${encodeSlug(slug)}/trash`),
+
+  restoreTrashItem: (slug: string, itemId: string) =>
+    request<{ type: string; item: unknown }>(
+      `/api/projects/${encodeSlug(slug)}/trash/${itemId}/restore`,
+      { method: "POST" }
+    ),
+
+  emptyTrash: (slug: string) =>
+    request<{ removed: number }>(
+      `/api/projects/${encodeSlug(slug)}/trash?confirm=true`,
+      { method: "DELETE" }
     ),
 
   renameFolder: (slug: string, folderRelpath: string, title: string) =>

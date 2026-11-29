@@ -24,12 +24,15 @@ import type {
   ProjectFont,
   SceneDocument,
   SceneMeta,
+  TrashItem,
   TreeNode,
 } from "@/api/types";
 import {
   Binder,
   type CreateNodeRequest,
   type CreateNodeResult,
+  type DeleteNodeRequest,
+  type MoveNodeRequest,
 } from "@/components/Binder/Binder";
 import { SceneEditor } from "@/components/Editor/SceneEditor";
 import { Inspector } from "@/components/Inspector/Inspector";
@@ -83,6 +86,15 @@ function updateNodeTitle(node: TreeNode, id: string, title: string): TreeNode {
   };
 }
 
+function emptyMatter(type: "front_matter" | "back_matter", title: string): TreeNode {
+  return {
+    id: type === "front_matter" ? "front-matter-default" : "back-matter-default",
+    type,
+    title,
+    children: [],
+  };
+}
+
 export function IdeShell({
   slug,
   title,
@@ -92,6 +104,16 @@ export function IdeShell({
   onProjectMeta,
 }: Props) {
   const [tree, setTree] = useState(openResult.tree.tree);
+  const [frontMatter, setFrontMatter] = useState<TreeNode>(
+    () =>
+      openResult.tree.front_matter ??
+      emptyMatter("front_matter", "Front Matter")
+  );
+  const [backMatter, setBackMatter] = useState<TreeNode>(
+    () =>
+      openResult.tree.back_matter ?? emptyMatter("back_matter", "Back Matter")
+  );
+  const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
   const [, setLock] = useState<LockInfo>(openResult.lock);
   const [mode, setMode] = useState(openResult.mode);
   const [callerSessionId] = useState(
@@ -238,6 +260,21 @@ export function IdeShell({
     void loadScene(sceneId).catch(console.error);
   }, [sceneId, loadScene]);
 
+  const refreshBinder = useCallback(async () => {
+    const [binder, trash] = await Promise.all([
+      api.getTree(projectSlug),
+      api.listTrash(projectSlug),
+    ]);
+    setTree(binder.tree);
+    setFrontMatter(
+      binder.front_matter ?? emptyMatter("front_matter", "Front Matter")
+    );
+    setBackMatter(
+      binder.back_matter ?? emptyMatter("back_matter", "Back Matter")
+    );
+    setTrashItems(trash.items);
+  }, [projectSlug]);
+
   const refreshLore = useCallback(async () => {
     const [active, trash] = await Promise.all([
       api.listLore(projectSlug),
@@ -263,6 +300,10 @@ export function IdeShell({
   useEffect(() => {
     void refreshLore().catch(console.error);
   }, [refreshLore]);
+
+  useEffect(() => {
+    void api.listTrash(projectSlug).then((r) => setTrashItems(r.items)).catch(console.error);
+  }, [projectSlug]);
 
   useEffect(() => {
     void api
@@ -422,6 +463,8 @@ export function IdeShell({
       if (kind === "scene") {
         const res = await api.patchSceneMeta(projectSlug, id, { title });
         setTree((prev) => updateNodeTitle(prev, id, res.meta.title));
+        setFrontMatter((prev) => updateNodeTitle(prev, id, res.meta.title));
+        setBackMatter((prev) => updateNodeTitle(prev, id, res.meta.title));
         setScene((prev) =>
           prev && prev.id === id
             ? { ...prev, meta: res.meta, title: res.meta.title }
@@ -446,13 +489,106 @@ export function IdeShell({
         parent_relpath: req.parentRelpath,
         after_id: req.afterId,
       });
-      setTree((prev) =>
-        insertNodeInTree(prev, req.parentRelpath, res.node, res.parent_order)
-      );
+      if (
+        req.parentRelpath.startsWith("front_matter") ||
+        req.parentRelpath.startsWith("back_matter")
+      ) {
+        await refreshBinder();
+      } else {
+        setTree((prev) =>
+          insertNodeInTree(prev, req.parentRelpath, res.node, res.parent_order)
+        );
+      }
       return { node: res.node, parentOrder: res.parent_order };
     },
-    [projectSlug, readOnly]
+    [projectSlug, readOnly, refreshBinder]
   );
+
+  const onMoveNode = useCallback(
+    async (req: MoveNodeRequest) => {
+      if (readOnly) return;
+      await api.moveTreeNode(projectSlug, {
+        kind: req.kind,
+        id: req.id,
+        from_parent_relpath: req.fromParentRelpath,
+        to_parent_relpath: req.toParentRelpath,
+        after_id: req.afterId,
+      });
+      await refreshBinder();
+    },
+    [projectSlug, readOnly, refreshBinder]
+  );
+
+  const onDeleteNode = useCallback(
+    async (req: DeleteNodeRequest) => {
+      if (readOnly) return;
+      if (req.kind === "lore") {
+        await api.deleteLore(projectSlug, req.id);
+        if (selectedLoreId === req.id) setSelectedLoreId(null);
+        await refreshLore();
+        const trash = await api.listTrash(projectSlug);
+        setTrashItems(trash.items);
+        return;
+      }
+      await api.deleteTreeNode(projectSlug, {
+        kind: req.kind,
+        id: req.id,
+        section_id: req.kind === "chapter" ? req.sectionId : undefined,
+      });
+      if (req.kind === "scene" && sceneIdRef.current === req.id) {
+        setSceneId(null);
+        setScene(null);
+        setHtml("<p></p>");
+      }
+      await refreshBinder();
+      // Re-select first scene if current was deleted
+      const binder = await api.getTree(projectSlug);
+      const first = findFirstScene(binder.tree);
+      if (!sceneIdRef.current && first) {
+        setSceneId(first);
+      } else if (sceneIdRef.current) {
+        const still =
+          findFirstScene(binder.tree) &&
+          (function hasScene(n: TreeNode, id: string): boolean {
+            if (n.type === "scene" && n.id === id) return true;
+            return (n.children ?? []).some((c) => hasScene(c, id));
+          })(binder.tree, sceneIdRef.current);
+        const inMatter =
+          (binder.front_matter?.children ?? []).some(
+            (c) => c.id === sceneIdRef.current
+          ) ||
+          (binder.back_matter?.children ?? []).some(
+            (c) => c.id === sceneIdRef.current
+          );
+        if (!still && !inMatter && first) setSceneId(first);
+      }
+    },
+    [projectSlug, readOnly, refreshBinder, refreshLore, selectedLoreId]
+  );
+
+  const onRestoreTrash = useCallback(
+    async (itemId: string) => {
+      if (readOnly) return;
+      const res = await api.restoreTrashItem(projectSlug, itemId);
+      await refreshBinder();
+      await refreshLore();
+      if (res.type === "scene") {
+        const item = res.item as { id?: string };
+        if (item.id) setSceneId(item.id);
+      } else if (res.type === "lore_card") {
+        const item = res.item as { id?: string };
+        if (item.id) setSelectedLoreId(item.id);
+      }
+    },
+    [projectSlug, readOnly, refreshBinder, refreshLore]
+  );
+
+  const onEmptyTrash = useCallback(async () => {
+    if (readOnly) return;
+    await api.emptyTrash(projectSlug);
+    setTrashItems([]);
+    await refreshLore();
+  }, [projectSlug, readOnly, refreshLore]);
 
   const onSaveMeta = useCallback(
     async (patch: Partial<SceneMeta>) => {
@@ -829,13 +965,36 @@ export function IdeShell({
         <Panel defaultSize={defaultLayout[0] ?? 22} minSize={14} order={1}>
           <Binder
             tree={tree}
+            frontMatter={frontMatter}
+            backMatter={backMatter}
+            loreCards={loreCards}
+            trashItems={trashItems}
             selectedSceneId={sceneId}
+            selectedLoreId={selectedLoreId}
             readOnly={readOnly}
             projectSlug={projectSlug}
             onSelectScene={(id) => void selectScene(id)}
+            onSelectLore={(id) => {
+              setSelectedLoreId(id);
+              if (id && inspectorCollapsed) {
+                inspectorRef.current?.expand();
+                setInspectorCollapsed(false);
+              }
+            }}
             onReorder={onReorder}
+            onMoveNode={onMoveNode}
             onRenameNode={onRenameNode}
             onCreateNode={onCreateNode}
+            onDeleteNode={onDeleteNode}
+            onRestoreTrash={onRestoreTrash}
+            onEmptyTrash={onEmptyTrash}
+            onCreateLore={async (category) => {
+              await onCreateLore(category);
+              if (inspectorCollapsed) {
+                inspectorRef.current?.expand();
+                setInspectorCollapsed(false);
+              }
+            }}
             onSetChapterHeaderImage={async (folderRelpath, headerImage) => {
               if (readOnly) return;
               await api.patchFolder(projectSlug, {

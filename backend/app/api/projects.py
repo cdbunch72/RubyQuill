@@ -22,11 +22,16 @@ from app.fs.paths import normalize_api_slug, resolve_project
 from app.fs.project import ProjectService
 from app.fs.tree import (
     create_node,
+    ensure_matter_folders,
     load_manuscript_tree,
+    load_matter_folder,
+    move_node,
     reorder_children,
     update_folder_meta,
     update_folder_title,
+    _node_to_dict,
 )
+from app.fs import trash as trash_fs
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -84,6 +89,21 @@ class CreateNodeBody(BaseModel):
     title: Optional[str] = Field(default=None, min_length=1)
 
 
+class MoveNodeBody(BaseModel):
+    kind: Literal["section", "chapter", "scene"]
+    id: str
+    from_parent_relpath: str
+    to_parent_relpath: str
+    after_id: Optional[str] = None
+
+
+class DeleteNodeBody(BaseModel):
+    kind: Literal["section", "chapter", "scene"]
+    id: str
+    parent_relpath: Optional[str] = None
+    section_id: Optional[str] = None
+
+
 class ProjectConfigPatch(BaseModel):
     custom_styles: Optional[dict[str, Any]] = None
     project_fonts: Optional[list[dict[str, Any]]] = None
@@ -103,6 +123,17 @@ def _slug_param(raw: str) -> str:
         return normalize_api_slug(raw)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _binder_tree_payload(project_slug: str) -> dict[str, Any]:
+    ensure_matter_folders(project_slug)
+    tree = load_manuscript_tree(project_slug)
+    front = load_matter_folder(project_slug, "front_matter")
+    back = load_matter_folder(project_slug, "back_matter")
+    payload = tree.to_dict()
+    payload["front_matter"] = _node_to_dict(front)
+    payload["back_matter"] = _node_to_dict(back)
+    return payload
 
 
 @router.get("")
@@ -228,7 +259,6 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         session_id=body.session_id,
         tab_id=body.tab_id,
     )
-    tree = load_manuscript_tree(project_slug)
     return {
         "mode": result.mode,
         "owned_by_caller": result.owned_by_caller,
@@ -236,7 +266,7 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         "lock": result.lock.to_dict(),
         "caller_session_id": result.caller_session_id,
         "caller_tab_id": result.caller_tab_id,
-        "tree": tree.to_dict(),
+        "tree": _binder_tree_payload(project_slug),
     }
 
 
@@ -319,10 +349,9 @@ def release_lock(slug: str, body: ReleaseLockBody) -> dict[str, Any]:
 def get_tree(slug: str) -> dict[str, Any]:
     project_slug = _slug_param(slug)
     try:
-        tree = load_manuscript_tree(project_slug)
+        return _binder_tree_payload(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return tree.to_dict()
 
 
 @router.put("/{slug}/tree/reorder")
@@ -343,6 +372,7 @@ def reorder(slug: str, body: ReorderBody) -> dict[str, Any]:
 def create_tree_node(slug: str, body: CreateNodeBody) -> dict[str, Any]:
     project_slug = _slug_param(slug)
     try:
+        ensure_matter_folders(project_slug)
         result = create_node(
             project_slug,
             kind=body.kind,
@@ -355,6 +385,95 @@ def create_tree_node(slug: str, body: CreateNodeBody) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return result
+
+
+@router.post("/{slug}/tree/move")
+def move_tree_node(slug: str, body: MoveNodeBody) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        result = move_node(
+            project_slug,
+            kind=body.kind,
+            node_id=body.id,
+            from_parent_relpath=body.from_parent_relpath,
+            to_parent_relpath=body.to_parent_relpath,
+            after_id=body.after_id,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (ValueError, FileExistsError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return result
+
+
+@router.post("/{slug}/tree/delete")
+def delete_tree_node(slug: str, body: DeleteNodeBody) -> dict[str, Any]:
+    """Soft-delete scene(s) to trash; cascade for section/chapter."""
+    project_slug = _slug_param(slug)
+    try:
+        if body.kind == "scene":
+            item = trash_fs.soft_delete_scene(project_slug, body.id)
+            return {"trashed": [item]}
+        if body.kind == "chapter":
+            if not body.section_id:
+                raise HTTPException(
+                    status_code=400, detail="section_id required for chapter delete"
+                )
+            return trash_fs.soft_delete_chapter(
+                project_slug, body.section_id, body.id
+            )
+        if body.kind == "section":
+            return trash_fs.soft_delete_section(project_slug, body.id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raise HTTPException(status_code=400, detail="Unknown kind")
+
+
+@router.get("/{slug}/trash")
+def list_trash(slug: str) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        items = trash_fs.list_trash(project_slug)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"items": items}
+
+
+@router.delete("/{slug}/trash")
+def empty_trash(slug: str, confirm: bool = False) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        result = trash_fs.empty_trash(project_slug, confirm=confirm)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return result
+
+
+@router.post("/{slug}/trash/{item_id}/restore")
+def restore_trash_item(slug: str, item_id: str) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    root = resolve_project(project_slug)
+    scene_trash = root / "_trash" / f"{item_id}.scene.json"
+    lore_trash = root / "_trash" / f"{item_id}.lore.json"
+    try:
+        if scene_trash.is_file():
+            return {"type": "scene", "item": trash_fs.restore_scene(project_slug, item_id)}
+        if lore_trash.is_file():
+            from app.fs import lore as lore_fs
+
+            card = lore_fs.restore_card(project_slug, item_id)
+            return {"type": "lore_card", "item": card}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raise HTTPException(status_code=404, detail="Trash item not found")
 
 
 @router.patch("/{slug}/tree/folder")

@@ -109,6 +109,24 @@ def create_project_layout(
         root / "_trash" / "_folder.json",
         {"id": "trash-root", "type": "trash", "title": "Trash", "order": []},
     )
+    _write_json(
+        root / "front_matter" / "default" / "_folder.json",
+        {
+            "id": "front-matter-default",
+            "type": "front_matter",
+            "title": "Front Matter",
+            "order": [],
+        },
+    )
+    _write_json(
+        root / "back_matter" / "default" / "_folder.json",
+        {
+            "id": "back-matter-default",
+            "type": "back_matter",
+            "title": "Back Matter",
+            "order": [],
+        },
+    )
 
     meta_name = f"{scene_id}.json"
     scene_html = (

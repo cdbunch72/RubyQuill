@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   PointerSensor,
   closestCenter,
+  useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -15,8 +16,18 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as ContextMenu from "@radix-ui/react-context-menu";
-import { ChevronDown, ChevronRight, FileText, Folder, Plus } from "lucide-react";
-import type { TreeNode } from "@/api/types";
+import {
+  BookMarked,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Folder,
+  Library,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import type { LoreCard, LoreCategory, TrashItem, TreeNode } from "@/api/types";
 import { AssetPicker } from "@/components/Editor/AssetPicker";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -34,22 +45,48 @@ export type CreateNodeResult = {
   parentOrder: string[];
 };
 
-type BinderSelection = {
+export type MoveNodeRequest = {
   kind: NodeKind;
   id: string;
-  /** Parent folder relpath for this node (manuscript / section / chapter). */
-  parentRelpath: string;
-  /** Folder path used for rename: own path for folders, parent for scenes. */
-  renameRelpath: string;
+  fromParentRelpath: string;
+  toParentRelpath: string;
+  afterId: string | null;
 };
+
+export type DeleteNodeRequest =
+  | { kind: "scene"; id: string }
+  | { kind: "chapter"; id: string; sectionId: string }
+  | { kind: "section"; id: string }
+  | { kind: "lore"; id: string };
+
+type BinderSelection =
+  | {
+      kind: NodeKind;
+      id: string;
+      parentRelpath: string;
+      renameRelpath: string;
+      sectionId?: string;
+    }
+  | { kind: "lore_category"; category: LoreCategory }
+  | { kind: "lore_card"; id: string; category: LoreCategory }
+  | { kind: "matter"; region: "front_matter" | "back_matter" }
+  | { kind: "trash_root" }
+  | { kind: "trash_item"; id: string; trashType: TrashItem["trash_type"] };
 
 type Props = {
   tree: TreeNode;
+  frontMatter: TreeNode;
+  backMatter: TreeNode;
+  loreCards: LoreCard[];
+  trashItems: TrashItem[];
   selectedSceneId: string | null;
+  selectedLoreId: string | null;
   readOnly?: boolean;
   projectSlug?: string;
   onSelectScene: (sceneId: string) => void;
+  onSelectLore: (cardId: string | null) => void;
   onReorder: (folderRelpath: string, order: string[]) => Promise<void>;
+  onMoveNode: (req: MoveNodeRequest) => Promise<void>;
   onRenameNode: (
     kind: NodeKind,
     id: string,
@@ -57,6 +94,10 @@ type Props = {
     title: string
   ) => Promise<void>;
   onCreateNode: (req: CreateNodeRequest) => Promise<CreateNodeResult>;
+  onDeleteNode: (req: DeleteNodeRequest) => Promise<void>;
+  onRestoreTrash: (itemId: string) => Promise<void>;
+  onEmptyTrash: () => Promise<void>;
+  onCreateLore: (category: LoreCategory) => Promise<void>;
   onSetChapterHeaderImage?: (
     folderRelpath: string,
     headerImage: string | null
@@ -116,6 +157,73 @@ function RenameInput({
   );
 }
 
+function FolderHeader({
+  id,
+  label,
+  icon,
+  open,
+  selected,
+  onToggle,
+  onSelect,
+  depth = 0,
+  menu,
+}: {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  open: boolean;
+  selected?: boolean;
+  onToggle: () => void;
+  onSelect?: () => void;
+  depth?: number;
+  menu?: React.ReactNode;
+}) {
+  const body = (
+    <div
+      role="button"
+      tabIndex={0}
+      className={cn(
+        "flex w-full cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-left text-sm font-medium",
+        selected ? "bg-ink-800 text-paper" : "text-ink-800 hover:bg-ink-100"
+      )}
+      style={{ paddingLeft: 8 + depth * 14 }}
+      onClick={() => {
+        onSelect?.();
+        onToggle();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect?.();
+          onToggle();
+        }
+      }}
+    >
+      {open ? (
+        <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+      ) : (
+        <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+      )}
+      <span className="shrink-0 opacity-70">{icon}</span>
+      <span className="truncate">{label}</span>
+    </div>
+  );
+  if (!menu) return <div key={id}>{body}</div>;
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger asChild>{body}</ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content
+          className="z-50 min-w-[10rem] rounded-md border border-ink-200 bg-paper p-1 shadow-md"
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
+          {menu}
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
 function SortableRow({
   id,
   depth,
@@ -133,9 +241,11 @@ function SortableRow({
   onStartRename,
   onAddSibling,
   onAddChild,
+  onDelete,
   onSetHeaderImage,
   onClearHeaderImage,
   disabled,
+  droppable,
 }: {
   id: string;
   depth: number;
@@ -153,18 +263,29 @@ function SortableRow({
   onStartRename: () => void;
   onAddSibling?: () => void;
   onAddChild?: () => void;
+  onDelete?: () => void;
   onSetHeaderImage?: () => void;
   onClearHeaderImage?: () => void;
   disabled?: boolean;
+  droppable?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id, disabled: editing || disabled });
+  const { setNodeRef: setDropRef, isOver } = useDroppable({
+    id: `drop:${id}`,
+    disabled: !droppable || disabled,
+  });
+
+  const ref = (node: HTMLDivElement | null) => {
+    setNodeRef(node);
+    if (droppable) setDropRef(node);
+  };
 
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild disabled={disabled}>
         <div
-          ref={setNodeRef}
+          ref={ref}
           style={{
             transform: CSS.Transform.toString(transform),
             transition,
@@ -173,7 +294,8 @@ function SortableRow({
           className={cn(
             "group flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-sm",
             selected ? "bg-ink-800 text-paper" : "text-ink-800 hover:bg-ink-100",
-            isDragging && "opacity-60"
+            isDragging && "opacity-60",
+            isOver && "ring-1 ring-ink-400"
           )}
           onClick={editing ? undefined : onClick}
           onDoubleClick={(e) => {
@@ -228,6 +350,15 @@ function SortableRow({
               Add Scene
             </ContextMenu.Item>
           )}
+          {onDelete && (
+            <ContextMenu.Item
+              disabled={disabled}
+              className={menuItemClass()}
+              onSelect={() => onDelete()}
+            >
+              Delete
+            </ContextMenu.Item>
+          )}
           {kind === "chapter" && onSetHeaderImage && (
             <ContextMenu.Item
               disabled={disabled}
@@ -272,18 +403,41 @@ function findSceneParent(
   return null;
 }
 
+const LORE_FOLDERS: { category: LoreCategory; label: string }[] = [
+  { category: "character", label: "Characters" },
+  { category: "location", label: "Locations" },
+  { category: "lore", label: "Lore" },
+];
+
 export function Binder({
   tree,
+  frontMatter,
+  backMatter,
+  loreCards,
+  trashItems,
   selectedSceneId,
+  selectedLoreId,
   readOnly = false,
   projectSlug,
   onSelectScene,
+  onSelectLore,
   onReorder,
+  onMoveNode,
   onRenameNode,
   onCreateNode,
+  onDeleteNode,
+  onRestoreTrash,
+  onEmptyTrash,
+  onCreateLore,
   onSetChapterHeaderImage,
 }: Props) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<Record<string, boolean>>({
+    "region:front_matter": false,
+    "region:back_matter": false,
+    "region:lore": false,
+    "region:trash": false,
+  });
   const [editing, setEditing] = useState<Editing | null>(null);
   const [headerPickerPath, setHeaderPickerPath] = useState<string | null>(null);
   const [selection, setSelection] = useState<BinderSelection | null>(null);
@@ -306,18 +460,72 @@ export function Binder({
     [tree]
   );
 
-  // Keep binder selection aligned with the open scene.
+  const chapterParentMap = useMemo(() => {
+    const map = new Map<string, { sectionId: string; sectionPath: string }>();
+    for (const section of sections) {
+      for (const chapter of section.children ?? []) {
+        if (chapter.type === "chapter") {
+          map.set(chapter.id, {
+            sectionId: section.id,
+            sectionPath: `manuscript/${section.id}`,
+          });
+        }
+      }
+    }
+    return map;
+  }, [sections]);
+
+  const sceneParentMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { chapterPath: string; sectionId: string; chapterId: string }
+    >();
+    for (const section of sections) {
+      for (const chapter of section.children ?? []) {
+        if (chapter.type !== "chapter") continue;
+        const chapterPath = `manuscript/${section.id}/${chapter.id}`;
+        for (const scene of chapter.children ?? []) {
+          if (scene.type === "scene") {
+            map.set(scene.id, {
+              chapterPath,
+              sectionId: section.id,
+              chapterId: chapter.id,
+            });
+          }
+        }
+      }
+    }
+    return map;
+  }, [sections]);
+
   useEffect(() => {
     if (!selectedSceneId) return;
     const parent = findSceneParent(tree, selectedSceneId);
-    if (!parent) return;
-    setSelection({
-      kind: "scene",
-      id: selectedSceneId,
-      parentRelpath: parent.chapterPath,
-      renameRelpath: parent.chapterPath,
-    });
-  }, [selectedSceneId, tree]);
+    if (parent) {
+      setSelection({
+        kind: "scene",
+        id: selectedSceneId,
+        parentRelpath: parent.chapterPath,
+        renameRelpath: parent.chapterPath,
+        sectionId: parent.sectionId,
+      });
+      return;
+    }
+    for (const region of [frontMatter, backMatter]) {
+      if ((region.children ?? []).some((s) => s.id === selectedSceneId)) {
+        const rel =
+          region.type === "front_matter"
+            ? "front_matter/default"
+            : "back_matter/default";
+        setSelection({
+          kind: "scene",
+          id: selectedSceneId,
+          parentRelpath: rel,
+          renameRelpath: rel,
+        });
+      }
+    }
+  }, [selectedSceneId, tree, frontMatter, backMatter]);
 
   const startRename = (
     kind: NodeKind,
@@ -340,27 +548,16 @@ export function Binder({
     await onRenameNode(current.kind, current.id, current.folderRelpath, next);
   };
 
-  const handleDragEnd = async (
-    event: DragEndEvent,
-    parent: TreeNode,
-    folderRelpath: string
-  ) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const kids = parent.children ?? [];
-    const ids = kids.map((k) => k.id);
-    const oldIndex = ids.indexOf(String(active.id));
-    const newIndex = ids.indexOf(String(over.id));
-    if (oldIndex < 0 || newIndex < 0) return;
-    const next = arrayMove(ids, oldIndex, newIndex);
-    await onReorder(folderRelpath, next);
-  };
-
   const isEditing = (kind: NodeKind, id: string) =>
     editing?.kind === kind && editing.id === id;
 
-  const isSelected = (kind: NodeKind, id: string) =>
-    selection?.kind === kind && selection.id === id;
+  const isSelected = (kind: string, id: string) => {
+    if (!selection) return false;
+    if (selection.kind === "lore_card") return kind === "lore_card" && selection.id === id;
+    if (selection.kind === "trash_item") return kind === "trash_item" && selection.id === id;
+    if ("id" in selection) return selection.kind === kind && selection.id === id;
+    return false;
+  };
 
   const createAndRename = async (req: CreateNodeRequest) => {
     if (readOnly || creating) return;
@@ -369,7 +566,6 @@ export function Binder({
       const result = await onCreateNode(req);
       const node = result.node;
       const kind = node.type as NodeKind;
-
       if (kind === "section") {
         setSelection({
           kind: "section",
@@ -386,6 +582,7 @@ export function Binder({
           id: node.id,
           parentRelpath: req.parentRelpath,
           renameRelpath: `${req.parentRelpath}/${node.id}`,
+          sectionId,
         });
         startRename(
           "chapter",
@@ -395,10 +592,12 @@ export function Binder({
         );
       } else {
         const parts = req.parentRelpath.split("/");
-        const sectionId = parts[1];
-        const chapterId = parts[2];
-        if (sectionId) ensureOpen(sectionId);
-        if (chapterId) ensureOpen(chapterId);
+        if (parts[0] === "manuscript") {
+          if (parts[1]) ensureOpen(parts[1]);
+          if (parts[2]) ensureOpen(parts[2]);
+        } else {
+          ensureOpen(`region:${parts[0]}`);
+        }
         setSelection({
           kind: "scene",
           id: node.id,
@@ -423,15 +622,289 @@ export function Binder({
       });
       return;
     }
-    void createAndRename({
-      kind: selection.kind,
-      parentRelpath: selection.parentRelpath,
-      afterId: selection.id,
-    });
+    if (selection.kind === "lore_category") {
+      void onCreateLore(selection.category);
+      return;
+    }
+    if (selection.kind === "matter") {
+      const rel =
+        selection.region === "front_matter"
+          ? "front_matter/default"
+          : "back_matter/default";
+      void createAndRename({
+        kind: "scene",
+        parentRelpath: rel,
+        afterId: null,
+      });
+      return;
+    }
+    if (
+      selection.kind === "section" ||
+      selection.kind === "chapter" ||
+      selection.kind === "scene"
+    ) {
+      void createAndRename({
+        kind: selection.kind,
+        parentRelpath: selection.parentRelpath,
+        afterId: selection.id,
+      });
+    }
+  };
+
+  const handleDeleteSelection = useCallback(async () => {
+    if (readOnly || editing || !selection) return;
+    if (selection.kind === "scene") {
+      await onDeleteNode({ kind: "scene", id: selection.id });
+    } else if (selection.kind === "chapter" && selection.sectionId) {
+      await onDeleteNode({
+        kind: "chapter",
+        id: selection.id,
+        sectionId: selection.sectionId,
+      });
+    } else if (selection.kind === "section") {
+      await onDeleteNode({ kind: "section", id: selection.id });
+    } else if (selection.kind === "lore_card") {
+      await onDeleteNode({ kind: "lore", id: selection.id });
+    }
+  }, [readOnly, editing, selection, onDeleteNode]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Delete") return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!rootRef.current) return;
+      const focusInBinder =
+        rootRef.current === document.activeElement ||
+        rootRef.current.contains(document.activeElement);
+      if (!focusInBinder) return;
+      if (editing) return;
+      e.preventDefault();
+      void handleDeleteSelection();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editing, handleDeleteSelection]);
+
+  const handleChapterDragEnd = async (
+    event: DragEndEvent,
+    section: TreeNode,
+    sectionPath: string
+  ) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const overId = String(over.id);
+    if (overId.startsWith("drop:")) {
+      const targetChapterId = overId.slice(5);
+      const target = chapterParentMap.get(targetChapterId);
+      const source = chapterParentMap.get(String(active.id));
+      if (target && source && target.sectionPath !== source.sectionPath) {
+        await onMoveNode({
+          kind: "chapter",
+          id: String(active.id),
+          fromParentRelpath: source.sectionPath,
+          toParentRelpath: target.sectionPath,
+          afterId: targetChapterId,
+        });
+        return;
+      }
+    }
+    const kids = (section.children ?? []).filter((c) => c.type === "chapter");
+    const ids = kids.map((k) => k.id);
+    const oldIndex = ids.indexOf(String(active.id));
+    const newIndex = ids.indexOf(overId);
+    if (oldIndex < 0 || newIndex < 0) return;
+    if (oldIndex === newIndex) return;
+    await onReorder(sectionPath, arrayMove(ids, oldIndex, newIndex));
+  };
+
+  const handleSceneDragEnd = async (
+    event: DragEndEvent,
+    chapter: TreeNode,
+    chapterPath: string
+  ) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const overId = String(over.id);
+    if (overId.startsWith("drop:")) {
+      const targetId = overId.slice(5);
+      const targetScene = sceneParentMap.get(targetId);
+      const targetChapter = chapterParentMap.get(targetId);
+      const source = sceneParentMap.get(String(active.id));
+      if (!source) return;
+      if (targetScene && targetScene.chapterPath !== source.chapterPath) {
+        await onMoveNode({
+          kind: "scene",
+          id: String(active.id),
+          fromParentRelpath: source.chapterPath,
+          toParentRelpath: targetScene.chapterPath,
+          afterId: targetId,
+        });
+        return;
+      }
+      if (targetChapter) {
+        const toPath = `manuscript/${targetChapter.sectionId}/${targetId}`;
+        if (toPath !== source.chapterPath) {
+          await onMoveNode({
+            kind: "scene",
+            id: String(active.id),
+            fromParentRelpath: source.chapterPath,
+            toParentRelpath: toPath,
+            afterId: null,
+          });
+          return;
+        }
+      }
+    }
+    const kids = (chapter.children ?? []).filter((s) => s.type === "scene");
+    const ids = kids.map((k) => k.id);
+    const oldIndex = ids.indexOf(String(active.id));
+    const newIndex = ids.indexOf(overId);
+    if (oldIndex < 0 || newIndex < 0) return;
+    await onReorder(chapterPath, arrayMove(ids, oldIndex, newIndex));
+  };
+
+  const handleMatterSceneDragEnd = async (
+    event: DragEndEvent,
+    parentRelpath: string,
+    parent: TreeNode
+  ) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const kids = (parent.children ?? []).filter((s) => s.type === "scene");
+    const ids = kids.map((k) => k.id);
+    const oldIndex = ids.indexOf(String(active.id));
+    const newIndex = ids.indexOf(String(over.id));
+    if (oldIndex < 0 || newIndex < 0) return;
+    await onReorder(parentRelpath, arrayMove(ids, oldIndex, newIndex));
+  };
+
+  const trashGroups = useMemo(() => {
+    const groups = new Map<string, TrashItem[]>();
+    for (const item of trashItems) {
+      const key = item.original_parent_title || "Unknown";
+      const list = groups.get(key) ?? [];
+      list.push(item);
+      groups.set(key, list);
+    }
+    return [...groups.entries()];
+  }, [trashItems]);
+
+  const renderMatter = (
+    region: "front_matter" | "back_matter",
+    node: TreeNode,
+    icon: React.ReactNode
+  ) => {
+    const regionKey = `region:${region}`;
+    const relpath =
+      region === "front_matter" ? "front_matter/default" : "back_matter/default";
+    const scenes = (node.children ?? []).filter((s) => s.type === "scene");
+    return (
+      <div>
+        <FolderHeader
+          id={regionKey}
+          label={node.title || (region === "front_matter" ? "Front Matter" : "Back Matter")}
+          icon={icon}
+          open={isOpen(regionKey, false)}
+          selected={
+            selection?.kind === "matter" && selection.region === region
+          }
+          onToggle={() => toggle(regionKey)}
+          onSelect={() => setSelection({ kind: "matter", region })}
+          menu={
+            !readOnly ? (
+              <ContextMenu.Item
+                className={menuItemClass()}
+                onSelect={() =>
+                  void createAndRename({
+                    kind: "scene",
+                    parentRelpath: relpath,
+                    afterId: null,
+                  })
+                }
+              >
+                Add Scene
+              </ContextMenu.Item>
+            ) : null
+          }
+        />
+        {isOpen(regionKey, false) && (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(e) => void handleMatterSceneDragEnd(e, relpath, node)}
+          >
+            <SortableContext
+              items={scenes.map((s) => s.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              {scenes.map((scene) => (
+                <SortableRow
+                  key={scene.id}
+                  id={scene.id}
+                  depth={1}
+                  label={scene.title}
+                  kind="scene"
+                  disabled={readOnly}
+                  icon={<FileText className="h-3.5 w-3.5" />}
+                  selected={
+                    selectedSceneId === scene.id || isSelected("scene", scene.id)
+                  }
+                  onClick={() => {
+                    setSelection({
+                      kind: "scene",
+                      id: scene.id,
+                      parentRelpath: relpath,
+                      renameRelpath: relpath,
+                    });
+                    onSelectScene(scene.id);
+                  }}
+                  editing={isEditing("scene", scene.id)}
+                  draft={
+                    isEditing("scene", scene.id) && editing
+                      ? editing.draft
+                      : scene.title
+                  }
+                  onDraftChange={(v) =>
+                    setEditing((prev) => (prev ? { ...prev, draft: v } : prev))
+                  }
+                  onCommit={() => void commitRename()}
+                  onCancel={cancelRename}
+                  onStartRename={() =>
+                    startRename("scene", scene.id, relpath, scene.title)
+                  }
+                  onAddSibling={() =>
+                    void createAndRename({
+                      kind: "scene",
+                      parentRelpath: relpath,
+                      afterId: scene.id,
+                    })
+                  }
+                  onDelete={() =>
+                    void onDeleteNode({ kind: "scene", id: scene.id })
+                  }
+                />
+              ))}
+            </SortableContext>
+          </DndContext>
+        )}
+      </div>
+    );
   };
 
   return (
-    <div className="flex h-full flex-col bg-ink-50">
+    <div
+      ref={rootRef}
+      tabIndex={0}
+      className="flex h-full flex-col bg-ink-50 outline-none"
+    >
       <div className="border-b border-ink-200 px-3 py-2">
         <div className="flex items-center justify-between gap-2">
           <p className="font-sans text-xs font-semibold uppercase tracking-wide text-ink-500">
@@ -439,11 +912,7 @@ export function Binder({
           </p>
           <button
             type="button"
-            title={
-              selection
-                ? `New ${selection.kind}`
-                : "New section"
-            }
+            title="New item"
             disabled={readOnly || creating}
             onClick={handlePlus}
             className={cn(
@@ -495,26 +964,6 @@ export function Binder({
                           sectionPath,
                           section.title
                         );
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          setSelection({
-                            kind: "section",
-                            id: section.id,
-                            parentRelpath: "manuscript",
-                            renameRelpath: sectionPath,
-                          });
-                          if (!sectionEditing) toggle(section.id);
-                        } else if (e.key === "F2" && !readOnly) {
-                          e.preventDefault();
-                          startRename(
-                            "section",
-                            section.id,
-                            sectionPath,
-                            section.title
-                          );
-                        }
                       }}
                     >
                       {isOpen(section.id) ? (
@@ -584,6 +1033,18 @@ export function Binder({
                       >
                         Add Chapter
                       </ContextMenu.Item>
+                      <ContextMenu.Item
+                        disabled={readOnly}
+                        className={menuItemClass()}
+                        onSelect={() =>
+                          void onDeleteNode({
+                            kind: "section",
+                            id: section.id,
+                          })
+                        }
+                      >
+                        Delete
+                      </ContextMenu.Item>
                     </ContextMenu.Content>
                   </ContextMenu.Portal>
                 </ContextMenu.Root>
@@ -592,11 +1053,13 @@ export function Binder({
                     sensors={sensors}
                     collisionDetection={closestCenter}
                     onDragEnd={(e) =>
-                      handleDragEnd(e, section, sectionPath)
+                      void handleChapterDragEnd(e, section, sectionPath)
                     }
                   >
                     <SortableContext
-                      items={(section.children ?? []).map((c) => c.id)}
+                      items={(section.children ?? [])
+                        .filter((c) => c.type === "chapter")
+                        .map((c) => c.id)}
                       strategy={verticalListSortingStrategy}
                     >
                       {(section.children ?? [])
@@ -612,6 +1075,7 @@ export function Binder({
                                 kind="chapter"
                                 icon={<Folder className="h-3.5 w-3.5" />}
                                 disabled={readOnly}
+                                droppable
                                 selected={isSelected("chapter", chapter.id)}
                                 onClick={() =>
                                   setSelection({
@@ -619,6 +1083,7 @@ export function Binder({
                                     id: chapter.id,
                                     parentRelpath: sectionPath,
                                     renameRelpath: chapterPath,
+                                    sectionId: section.id,
                                   })
                                 }
                                 editing={isEditing("chapter", chapter.id)}
@@ -654,6 +1119,13 @@ export function Binder({
                                     kind: "scene",
                                     parentRelpath: chapterPath,
                                     afterId: null,
+                                  })
+                                }
+                                onDelete={() =>
+                                  void onDeleteNode({
+                                    kind: "chapter",
+                                    id: chapter.id,
+                                    sectionId: section.id,
                                   })
                                 }
                                 onSetHeaderImage={
@@ -692,13 +1164,17 @@ export function Binder({
                                   sensors={sensors}
                                   collisionDetection={closestCenter}
                                   onDragEnd={(e) =>
-                                    handleDragEnd(e, chapter, chapterPath)
+                                    void handleSceneDragEnd(
+                                      e,
+                                      chapter,
+                                      chapterPath
+                                    )
                                   }
                                 >
                                   <SortableContext
-                                    items={(chapter.children ?? []).map(
-                                      (s) => s.id
-                                    )}
+                                    items={(chapter.children ?? [])
+                                      .filter((s) => s.type === "scene")
+                                      .map((s) => s.id)}
                                     strategy={verticalListSortingStrategy}
                                   >
                                     {(chapter.children ?? [])
@@ -724,6 +1200,7 @@ export function Binder({
                                               id: scene.id,
                                               parentRelpath: chapterPath,
                                               renameRelpath: chapterPath,
+                                              sectionId: section.id,
                                             });
                                             onSelectScene(scene.id);
                                           }}
@@ -758,6 +1235,12 @@ export function Binder({
                                               afterId: scene.id,
                                             })
                                           }
+                                          onDelete={() =>
+                                            void onDeleteNode({
+                                              kind: "scene",
+                                              id: scene.id,
+                                            })
+                                          }
                                         />
                                       ))}
                                   </SortableContext>
@@ -772,6 +1255,192 @@ export function Binder({
               </div>
             );
           })}
+
+          <div className="my-2 border-t border-ink-200" />
+
+          {renderMatter("front_matter", frontMatter, <BookOpen className="h-3.5 w-3.5" />)}
+          {renderMatter("back_matter", backMatter, <BookMarked className="h-3.5 w-3.5" />)}
+
+          <div>
+            <FolderHeader
+              id="region:lore"
+              label="Lore"
+              icon={<Library className="h-3.5 w-3.5" />}
+              open={isOpen("region:lore", false)}
+              onToggle={() => toggle("region:lore")}
+            />
+            {isOpen("region:lore", false) &&
+              LORE_FOLDERS.map(({ category, label }) => {
+                const folderKey = `lore:${category}`;
+                const cards = loreCards.filter((c) => c.category === category);
+                return (
+                  <div key={category}>
+                    <FolderHeader
+                      id={folderKey}
+                      label={label}
+                      icon={<Folder className="h-3.5 w-3.5" />}
+                      open={isOpen(folderKey, false)}
+                      depth={1}
+                      selected={
+                        selection?.kind === "lore_category" &&
+                        selection.category === category
+                      }
+                      onToggle={() => toggle(folderKey)}
+                      onSelect={() =>
+                        setSelection({ kind: "lore_category", category })
+                      }
+                      menu={
+                        !readOnly ? (
+                          <ContextMenu.Item
+                            className={menuItemClass()}
+                            onSelect={() => void onCreateLore(category)}
+                          >
+                            Add {label.replace(/s$/, "")}
+                          </ContextMenu.Item>
+                        ) : null
+                      }
+                    />
+                    {isOpen(folderKey, false) &&
+                      cards.map((card) => (
+                        <ContextMenu.Root key={card.id}>
+                          <ContextMenu.Trigger asChild>
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              className={cn(
+                                "flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-sm",
+                                selectedLoreId === card.id ||
+                                  isSelected("lore_card", card.id)
+                                  ? "bg-ink-800 text-paper"
+                                  : "text-ink-800 hover:bg-ink-100"
+                              )}
+                              style={{ paddingLeft: 8 + 2 * 14 }}
+                              onClick={() => {
+                                setSelection({
+                                  kind: "lore_card",
+                                  id: card.id,
+                                  category,
+                                });
+                                onSelectLore(card.id);
+                              }}
+                            >
+                              <FileText className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                              <span className="truncate">{card.name}</span>
+                            </div>
+                          </ContextMenu.Trigger>
+                          <ContextMenu.Portal>
+                            <ContextMenu.Content
+                              className="z-50 min-w-[10rem] rounded-md border border-ink-200 bg-paper p-1 shadow-md"
+                              onCloseAutoFocus={(e) => e.preventDefault()}
+                            >
+                              <ContextMenu.Item
+                                disabled={readOnly}
+                                className={menuItemClass()}
+                                onSelect={() =>
+                                  void onDeleteNode({
+                                    kind: "lore",
+                                    id: card.id,
+                                  })
+                                }
+                              >
+                                Delete
+                              </ContextMenu.Item>
+                            </ContextMenu.Content>
+                          </ContextMenu.Portal>
+                        </ContextMenu.Root>
+                      ))}
+                  </div>
+                );
+              })}
+          </div>
+
+          <div>
+            <FolderHeader
+              id="region:trash"
+              label="Trash"
+              icon={<Trash2 className="h-3.5 w-3.5" />}
+              open={isOpen("region:trash", false)}
+              selected={selection?.kind === "trash_root"}
+              onToggle={() => toggle("region:trash")}
+              onSelect={() => setSelection({ kind: "trash_root" })}
+              menu={
+                !readOnly ? (
+                  <ContextMenu.Item
+                    className={menuItemClass()}
+                    onSelect={() => {
+                      if (
+                        window.confirm(
+                          "Permanently delete all items in Trash? This cannot be undone."
+                        )
+                      ) {
+                        void onEmptyTrash();
+                      }
+                    }}
+                  >
+                    Empty Trash…
+                  </ContextMenu.Item>
+                ) : null
+              }
+            />
+            {isOpen("region:trash", false) &&
+              trashGroups.map(([groupTitle, items]) => {
+                const groupKey = `trash-group:${groupTitle}`;
+                return (
+                  <div key={groupTitle}>
+                    <FolderHeader
+                      id={groupKey}
+                      label={groupTitle}
+                      icon={<Folder className="h-3.5 w-3.5" />}
+                      open={isOpen(groupKey, true)}
+                      depth={1}
+                      onToggle={() => toggle(groupKey)}
+                    />
+                    {isOpen(groupKey, true) &&
+                      items.map((item) => (
+                        <ContextMenu.Root key={`${item.trash_type}:${item.id}`}>
+                          <ContextMenu.Trigger asChild>
+                            <div
+                              role="button"
+                              tabIndex={0}
+                              className={cn(
+                                "flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-sm",
+                                isSelected("trash_item", item.id)
+                                  ? "bg-ink-800 text-paper"
+                                  : "text-ink-800 hover:bg-ink-100"
+                              )}
+                              style={{ paddingLeft: 8 + 2 * 14 }}
+                              onClick={() =>
+                                setSelection({
+                                  kind: "trash_item",
+                                  id: item.id,
+                                  trashType: item.trash_type,
+                                })
+                              }
+                            >
+                              <FileText className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                              <span className="truncate">{item.title}</span>
+                            </div>
+                          </ContextMenu.Trigger>
+                          <ContextMenu.Portal>
+                            <ContextMenu.Content
+                              className="z-50 min-w-[10rem] rounded-md border border-ink-200 bg-paper p-1 shadow-md"
+                              onCloseAutoFocus={(e) => e.preventDefault()}
+                            >
+                              <ContextMenu.Item
+                                disabled={readOnly}
+                                className={menuItemClass()}
+                                onSelect={() => void onRestoreTrash(item.id)}
+                              >
+                                Restore
+                              </ContextMenu.Item>
+                            </ContextMenu.Content>
+                          </ContextMenu.Portal>
+                        </ContextMenu.Root>
+                      ))}
+                  </div>
+                );
+              })}
+          </div>
         </div>
       </ScrollArea>
       {projectSlug && (

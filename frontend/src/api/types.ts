@@ -82,7 +82,14 @@ export type LockInfo = {
 
 export type TreeNode = {
   id: string;
-  type: "manuscript" | "section" | "chapter" | "scene" | "trash";
+  type:
+    | "manuscript"
+    | "section"
+    | "chapter"
+    | "scene"
+    | "trash"
+    | "front_matter"
+    | "back_matter";
   title: string;
   status?: string;
   path?: string;
@@ -94,6 +101,8 @@ export type TreeNode = {
 export type ManuscriptTree = {
   project_slug: string;
   tree: TreeNode;
+  front_matter?: TreeNode;
+  back_matter?: TreeNode;
 };
 
 export type OpenProjectResult = {
@@ -133,6 +142,16 @@ export type SceneDocument = {
 };
 
 export type LoreCategory = "character" | "location" | "lore";
+
+export type TrashItem = {
+  id: string;
+  trash_type: "scene" | "lore_card";
+  title: string;
+  original_parent_title: string;
+  deleted_at?: string;
+  category?: LoreCategory;
+  ancestry?: { kind: string; title: string; id?: string }[];
+};
 
 export type LoreRelationship = {
   target_id: string;

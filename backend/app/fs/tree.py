@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,13 +14,22 @@ from app.fs.paths import resolve_project
 from app.uuid7 import uuid7_str
 
 
-FolderType = Literal["manuscript", "section", "chapter", "trash"]
+FolderType = Literal[
+    "manuscript", "section", "chapter", "trash", "front_matter", "back_matter"
+]
 NodeKind = Literal["section", "chapter", "scene"]
+MatterKind = Literal["front_matter", "back_matter"]
 
 _DEFAULT_TITLES: dict[NodeKind, str] = {
     "section": "New Section",
     "chapter": "New Chapter",
     "scene": "New Scene",
+}
+
+_SCENE_PARENT_TYPES = frozenset({"chapter", "front_matter", "back_matter"})
+_MATTER_RELpaths = {
+    "front_matter": "front_matter/default",
+    "back_matter": "back_matter/default",
 }
 
 
@@ -149,14 +159,20 @@ def create_node(
     parent_meta_path = parent / "_folder.json"
     parent_meta = _read_folder(parent_meta_path)
     parent_type = parent_meta.get("type")
-    expected_parent = {
-        "section": "manuscript",
-        "chapter": "section",
-        "scene": "chapter",
-    }[kind]
-    if parent_type != expected_parent:
+    if kind == "section":
+        if parent_type != "manuscript":
+            raise ValueError(
+                f"Cannot create section under {parent_type!r}; expected 'manuscript'"
+            )
+    elif kind == "chapter":
+        if parent_type != "section":
+            raise ValueError(
+                f"Cannot create chapter under {parent_type!r}; expected 'section'"
+            )
+    elif parent_type not in _SCENE_PARENT_TYPES:
         raise ValueError(
-            f"Cannot create {kind} under {parent_type!r}; expected {expected_parent!r}"
+            f"Cannot create scene under {parent_type!r}; "
+            "expected chapter, front_matter, or back_matter"
         )
 
     cleaned_title = (title or _DEFAULT_TITLES[kind]).strip()
@@ -243,6 +259,155 @@ def create_node(
     parent_meta["order"] = new_order
     write_folder_meta(parent, parent_meta)
     return {"node": node, "parent_order": new_order}
+
+
+def move_node(
+    project_slug: str,
+    *,
+    kind: NodeKind,
+    node_id: str,
+    from_parent_relpath: str,
+    to_parent_relpath: str,
+    after_id: str | None = None,
+) -> dict[str, Any]:
+    """Move a node between parents (or reorder within the same parent via after_id)."""
+    root = resolve_project(project_slug).resolve()
+    from_parent = (root / from_parent_relpath).resolve()
+    to_parent = (root / to_parent_relpath).resolve()
+    for folder, label in ((from_parent, from_parent_relpath), (to_parent, to_parent_relpath)):
+        if not str(folder).startswith(str(root)):
+            raise ValueError(f"Invalid folder path: {label}")
+        if not folder.is_dir():
+            raise FileNotFoundError(f"Parent folder not found: {label}")
+
+    from_meta = _read_folder(from_parent / "_folder.json")
+    to_meta = _read_folder(to_parent / "_folder.json")
+    from_type = from_meta.get("type")
+    to_type = to_meta.get("type")
+
+    if kind == "section":
+        if from_type != "manuscript" or to_type != "manuscript":
+            raise ValueError("Sections can only move under manuscript")
+    elif kind == "chapter":
+        if from_type != "section" or to_type != "section":
+            raise ValueError("Chapters can only move under sections")
+    elif kind == "scene":
+        if from_type not in _SCENE_PARENT_TYPES or to_type not in _SCENE_PARENT_TYPES:
+            raise ValueError("Scenes can only move under chapter or matter folders")
+    else:
+        raise ValueError(f"Unknown kind: {kind}")
+
+    from_order = list(from_meta.get("order", []))
+    if node_id not in from_order:
+        raise ValueError(f"{kind} {node_id} not in source parent order")
+
+    same_parent = from_parent == to_parent
+    if same_parent:
+        without = [x for x in from_order if x != node_id]
+        new_order = _insert_after(without, node_id, after_id)
+        from_meta["order"] = new_order
+        write_folder_meta(from_parent, from_meta)
+        return {
+            "kind": kind,
+            "id": node_id,
+            "from_parent_order": new_order,
+            "to_parent_order": new_order,
+            "from_parent_relpath": from_parent_relpath,
+            "to_parent_relpath": to_parent_relpath,
+        }
+
+    # Cross-parent: relocate files then update orders
+    if kind == "scene":
+        src_html = from_parent / f"{node_id}.html"
+        src_meta = from_parent / f"{node_id}.json"
+        if not src_html.is_file():
+            raise FileNotFoundError(f"Scene not found: {node_id}")
+        dest_html = to_parent / f"{node_id}.html"
+        dest_meta = to_parent / f"{node_id}.json"
+        if dest_html.exists() or dest_meta.exists():
+            raise FileExistsError(f"Scene already exists in destination: {node_id}")
+        shutil.move(str(src_html), str(dest_html))
+        if src_meta.is_file():
+            shutil.move(str(src_meta), str(dest_meta))
+    else:
+        src_dir = from_parent / node_id
+        dest_dir = to_parent / node_id
+        if not src_dir.is_dir():
+            raise FileNotFoundError(f"{kind} folder not found: {node_id}")
+        if dest_dir.exists():
+            raise FileExistsError(f"{kind} already exists in destination: {node_id}")
+        shutil.move(str(src_dir), str(dest_dir))
+
+    from_order = [x for x in from_order if x != node_id]
+    from_meta["order"] = from_order
+    write_folder_meta(from_parent, from_meta)
+
+    to_order = list(to_meta.get("order", []))
+    if node_id in to_order:
+        raise ValueError(f"{node_id} already listed in destination order")
+    to_order = _insert_after(to_order, node_id, after_id)
+    to_meta["order"] = to_order
+    write_folder_meta(to_parent, to_meta)
+
+    return {
+        "kind": kind,
+        "id": node_id,
+        "from_parent_order": from_order,
+        "to_parent_order": to_order,
+        "from_parent_relpath": from_parent_relpath,
+        "to_parent_relpath": to_parent_relpath,
+    }
+
+
+def ensure_matter_folders(project_slug: str) -> None:
+    """Ensure front/back matter default folders have `_folder.json` (migrate older projects)."""
+    root = resolve_project(project_slug)
+    specs = (
+        (
+            root / "front_matter" / "default",
+            {
+                "id": "front-matter-default",
+                "type": "front_matter",
+                "title": "Front Matter",
+                "order": [],
+            },
+        ),
+        (
+            root / "back_matter" / "default",
+            {
+                "id": "back-matter-default",
+                "type": "back_matter",
+                "title": "Back Matter",
+                "order": [],
+            },
+        ),
+    )
+    for folder, default_meta in specs:
+        folder.mkdir(parents=True, exist_ok=True)
+        meta_path = folder / "_folder.json"
+        if not meta_path.is_file():
+            # Pick up any orphaned scene files into order
+            order = sorted(
+                p.stem for p in folder.glob("*.html") if (folder / f"{p.stem}.json").is_file()
+            )
+            meta = {**default_meta, "order": order}
+            write_folder_meta(folder, meta)
+
+
+def load_matter_folder(project_slug: str, kind: MatterKind) -> FolderNode:
+    ensure_matter_folders(project_slug)
+    root = resolve_project(project_slug)
+    rel = _MATTER_RELpaths[kind]
+    folder = root / rel
+    meta = _read_folder(folder / "_folder.json")
+    return FolderNode(
+        id=meta.get("id", f"{kind}-default"),
+        type=kind,  # type: ignore[arg-type]
+        title=meta.get("title", "Front Matter" if kind == "front_matter" else "Back Matter"),
+        path=str(folder),
+        meta=meta,
+        children=_load_scenes(folder, meta.get("order", [])),
+    )
 
 
 def _load_sections(manuscript: Path, order: list[str]) -> list[FolderNode]:
@@ -342,18 +507,66 @@ def _node_to_dict(node: FolderNode | SceneNode) -> dict[str, Any]:
 
 
 def find_scene_paths(project_slug: str, scene_id: str) -> Optional[tuple[Path, Path]]:
-    """Locate a scene's .html and .json paths by walking the manuscript tree."""
-    tree = load_manuscript_tree(project_slug)
-
-    def walk(node: FolderNode | SceneNode) -> Optional[tuple[Path, Path]]:
-        if isinstance(node, SceneNode):
-            if node.id == scene_id:
-                return Path(node.path), Path(node.meta_path)
-            return None
-        for child in node.children:
-            found = walk(child)
-            if found:
-                return found
+    """Locate a scene's .html and .json paths in manuscript or matter folders."""
+    loc = find_scene_location(project_slug, scene_id)
+    if not loc:
         return None
+    return loc["html_path"], loc["meta_path"]
 
-    return walk(tree.root)
+
+def find_scene_location(project_slug: str, scene_id: str) -> Optional[dict[str, Any]]:
+    """Return scene paths plus ancestry metadata for trash/move operations."""
+    root = resolve_project(project_slug)
+    tree = load_manuscript_tree(project_slug)
+    for section in tree.root.children:
+        if not isinstance(section, FolderNode) or section.type != "section":
+            continue
+        for chapter in section.children:
+            if not isinstance(chapter, FolderNode) or chapter.type != "chapter":
+                continue
+            for scene in chapter.children:
+                if not isinstance(scene, SceneNode) or scene.id != scene_id:
+                    continue
+                return {
+                    "html_path": Path(scene.path),
+                    "meta_path": Path(scene.meta_path),
+                    "parent_relpath": f"manuscript/{section.id}/{chapter.id}",
+                    "ancestry": [
+                        {"kind": "section", "title": section.title, "id": section.id},
+                        {"kind": "chapter", "title": chapter.title, "id": chapter.id},
+                    ],
+                    "original_parent_title": chapter.title,
+                    "region": "manuscript",
+                }
+
+    ensure_matter_folders(project_slug)
+    for kind, rel in _MATTER_RELpaths.items():
+        folder = root / rel
+        meta = _read_folder(folder / "_folder.json")
+        title = meta.get(
+            "title", "Front Matter" if kind == "front_matter" else "Back Matter"
+        )
+        for sid in meta.get("order", []):
+            if sid != scene_id:
+                continue
+            html_path = folder / f"{sid}.html"
+            meta_path = folder / f"{sid}.json"
+            if not html_path.is_file():
+                continue
+            return {
+                "html_path": html_path,
+                "meta_path": meta_path,
+                "parent_relpath": rel,
+                "ancestry": [{"kind": kind, "title": title}],
+                "original_parent_title": title,
+                "region": kind,
+            }
+    return None
+
+
+def resolve_folder_relpath(project_slug: str, relpath: str) -> Path:
+    root = resolve_project(project_slug).resolve()
+    folder = (root / relpath).resolve()
+    if not str(folder).startswith(str(root)):
+        raise ValueError("Invalid folder path")
+    return folder

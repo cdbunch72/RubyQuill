@@ -82,10 +82,10 @@ API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config
 │   ├── locations/
 │   └── lore/
 ├── front_matter/
-│   ├── default/
+│   ├── default/                    # `_folder.json` + flat scene `.html`/`.json`
 │   └── variations/
 ├── back_matter/
-│   ├── default/
+│   ├── default/                    # `_folder.json` + flat scene `.html`/`.json`
 │   └── variations/
 └── assets/
     ├── images/
