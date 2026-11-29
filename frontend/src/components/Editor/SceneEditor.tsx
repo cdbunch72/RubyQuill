@@ -121,7 +121,8 @@ export function SceneEditor({
       attributes: {
         class: cn(
           "prose-editor min-h-[60vh] max-w-none px-8 py-6 outline-none",
-          "font-prose text-[1.125rem] leading-[1.75] text-ink-900"
+          "font-prose text-[1.125rem] leading-[1.75]",
+          "bg-[var(--rq-page-bg)] text-[var(--rq-page-fg)]"
         ),
       },
       handleDOMEvents: {
@@ -212,7 +213,7 @@ export function SceneEditor({
             onInsertImage={() => setPickerOpen(true)}
           />
         )}
-        <div className="relative min-h-0 flex-1 overflow-y-auto">
+        <div className="relative min-h-0 flex-1 overflow-y-auto bg-[var(--rq-page-bg)]">
           {editor && (
             <BubbleMenu
               editor={editor}

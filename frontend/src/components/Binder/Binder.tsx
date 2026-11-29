@@ -46,9 +46,9 @@ const LORE_CATEGORY_ICONS: Record<
   LoreCategory,
   { Icon: typeof UserRound; tint: string }
 > = {
-  character: { Icon: UserRound, tint: "text-rose-700" },
-  location: { Icon: Building2, tint: "text-sky-700" },
-  lore: { Icon: Globe2, tint: "text-violet-700" },
+  character: { Icon: UserRound, tint: "rq-tint-rose" },
+  location: { Icon: Building2, tint: "rq-tint-sky" },
+  lore: { Icon: Globe2, tint: "rq-tint-violet" },
 };
 
 export type CreateNodeRequest = {
@@ -990,7 +990,7 @@ export function Binder({
                       )}
                       <Folder
                         className={tintIcon(
-                          "text-amber-700",
+                          "rq-tint-amber",
                           isSelected("section", section.id)
                         )}
                       />
@@ -1098,7 +1098,7 @@ export function Binder({
                                 icon={
                                   <Folder
                                     className={tintIcon(
-                                      "text-amber-700",
+                                      "rq-tint-amber",
                                       isSelected("chapter", chapter.id)
                                     )}
                                   />
@@ -1292,7 +1292,7 @@ export function Binder({
             frontMatter,
             <BookOpen
               className={tintIcon(
-                "text-teal-700",
+                "rq-tint-teal",
                 selection?.kind === "matter" && selection.region === "front_matter"
               )}
             />
@@ -1302,7 +1302,7 @@ export function Binder({
             backMatter,
             <BookMarked
               className={tintIcon(
-                "text-orange-700",
+                "rq-tint-orange",
                 selection?.kind === "matter" && selection.region === "back_matter"
               )}
             />
@@ -1312,7 +1312,7 @@ export function Binder({
             <FolderHeader
               id="region:lore"
               label="Lore"
-              icon={<Library className={tintIcon("text-indigo-700")} />}
+              icon={<Library className={tintIcon("rq-tint-indigo")} />}
               open={isOpen("region:lore", false)}
               onToggle={() => toggle("region:lore")}
             />
@@ -1445,7 +1445,7 @@ export function Binder({
                     <FolderHeader
                       id={groupKey}
                       label={groupTitle}
-                      icon={<Folder className={tintIcon("text-amber-700")} />}
+                      icon={<Folder className={tintIcon("rq-tint-amber")} />}
                       open={isOpen(groupKey, true)}
                       depth={1}
                       onToggle={() => toggle(groupKey)}

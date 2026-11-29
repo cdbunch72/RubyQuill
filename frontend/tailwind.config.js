@@ -5,18 +5,18 @@ export default {
     extend: {
       colors: {
         ink: {
-          50: "#f7f8f9",
-          100: "#eef0f2",
-          200: "#d9dde3",
-          300: "#b8c0cb",
-          500: "#6b7585",
-          700: "#3a4250",
-          800: "#252b36",
-          900: "#161a22",
+          50: "var(--rq-ink-50)",
+          100: "var(--rq-ink-100)",
+          200: "var(--rq-ink-200)",
+          300: "var(--rq-ink-300)",
+          500: "var(--rq-ink-500)",
+          700: "var(--rq-ink-700)",
+          800: "var(--rq-ink-800)",
+          900: "var(--rq-ink-900)",
         },
         paper: {
-          DEFAULT: "#fbfcfd",
-          muted: "#f2f4f6",
+          DEFAULT: "var(--rq-paper)",
+          muted: "var(--rq-paper-muted)",
         },
         quill: {
           500: "#b42318",

@@ -37,6 +37,7 @@ import {
 import { SceneEditor } from "@/components/Editor/SceneEditor";
 import { Inspector } from "@/components/Inspector/Inspector";
 import { StatusBar } from "@/components/StatusBar/StatusBar";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { computeMetrics, type TextMetrics } from "@/lib/metrics";
 import { getTabId, patchAppSession } from "@/lib/session";
@@ -928,6 +929,7 @@ export function IdeShell({
             <Save className="h-3.5 w-3.5" />
             Save
           </Button>
+          <ThemeToggle />
           <Button
             size="icon"
             variant="ghost"

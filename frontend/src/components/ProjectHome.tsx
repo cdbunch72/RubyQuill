@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { api, tryRestoreProject } from "@/api/client";
 import type { OpenProjectResult, ProjectSummary } from "@/api/types";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { getTabId, patchAppSession } from "@/lib/session";
 
 type Props = {
@@ -232,7 +233,10 @@ export function ProjectHome({ onOpened }: Props) {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-ink-100 px-6 py-12">
+    <div className="relative flex min-h-screen items-center justify-center bg-ink-100 px-6 py-12">
+      <div className="absolute right-6 top-6">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-lg space-y-8">
         <div>
           <h1 className="font-display text-4xl font-semibold tracking-tight text-ink-900">

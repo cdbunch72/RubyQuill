@@ -4,6 +4,7 @@ import type { OpenProjectResult } from "@/api/types";
 import { IdeShell } from "@/components/IdeShell";
 import { ProjectHome } from "@/components/ProjectHome";
 import { ensureAppSession, getTabId } from "@/lib/session";
+import { useThemeBoot } from "@/lib/theme";
 
 type Session = {
   slug: string;
@@ -15,6 +16,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
+  useThemeBoot();
 
   useEffect(() => {
     let cancelled = false;
