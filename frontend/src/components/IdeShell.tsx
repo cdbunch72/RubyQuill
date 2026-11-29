@@ -82,8 +82,11 @@ export function IdeShell({
   onForceAcquire,
 }: Props) {
   const [tree, setTree] = useState(openResult.tree.tree);
-  const [lock] = useState<LockInfo>(openResult.lock);
-  const [mode] = useState(openResult.mode);
+  const [lock, setLock] = useState<LockInfo>(openResult.lock);
+  const [mode, setMode] = useState(openResult.mode);
+  const [callerSessionId] = useState(
+    openResult.caller_session_id || openResult.lock.session_id
+  );
   const [sceneId, setSceneId] = useState<string | null>(() =>
     findFirstScene(openResult.tree.tree)
   );
@@ -128,16 +131,27 @@ export function IdeShell({
   useEffect(() => {
     const ws = connectProjectSocket(slug, {
       onOpen: () => {
+        // Read-only tabs must not hello with the holder session id (that
+        // refreshed orphan locks). Only owning sessions resume via hello.
+        if (mode !== "read_write") return;
         ws.send(
-          JSON.stringify({ type: "hello", session_id: lock.session_id })
+          JSON.stringify({ type: "hello", session_id: callerSessionId })
         );
+      },
+      onMessage: (data) => {
+        if (String(data.type ?? "") !== "lock_lost") return;
+        setMode("read_only");
+        const nextLock = data.lock as LockInfo | undefined;
+        if (nextLock && typeof nextLock.session_id === "string") {
+          setLock(nextLock);
+        }
       },
     });
     wsRef.current = ws;
     const hb = window.setInterval(() => {
       if (ws.readyState === WebSocket.OPEN && mode === "read_write") {
         ws.send(
-          JSON.stringify({ type: "heartbeat", session_id: lock.session_id })
+          JSON.stringify({ type: "heartbeat", session_id: callerSessionId })
         );
       }
     }, 10_000);
@@ -146,7 +160,7 @@ export function IdeShell({
       ws.close();
       wsRef.current = null;
     };
-  }, [slug, lock.session_id, mode]);
+  }, [slug, callerSessionId, mode]);
 
   const loadScene = useCallback(
     async (id: string) => {

@@ -56,25 +56,55 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
             mtype = msg.get("type")
             try:
                 if mtype == "hello":
-                    result = locks.open_project(
-                        user["id"], project_slug, msg.get("session_id")
-                    )
-                    await _send(
-                        websocket,
-                        {
-                            "type": "hello_ack",
-                            "mode": result.mode,
-                            "owned_by_caller": result.owned_by_caller,
-                            "message": result.message,
-                            "lock": result.lock.to_dict(),
-                        },
-                    )
+                    # Only resume/refresh when this session already owns the lock.
+                    # Never call open_project for a foreign/missing session_id — that
+                    # used to hand RO clients the holder id and keep orphan locks alive.
+                    sid = msg.get("session_id")
+                    existing = locks.read(project_slug)
+                    if existing is not None and sid and existing.session_id == sid:
+                        result = locks.open_project(user["id"], project_slug, sid)
+                        await _send(
+                            websocket,
+                            {
+                                "type": "hello_ack",
+                                "mode": result.mode,
+                                "owned_by_caller": result.owned_by_caller,
+                                "message": result.message,
+                                "lock": result.lock.to_dict(),
+                                "caller_session_id": result.caller_session_id,
+                            },
+                        )
+                    else:
+                        await _send(
+                            websocket,
+                            {
+                                "type": "hello_ack",
+                                "mode": "read_only"
+                                if existing is not None
+                                else "read_write",
+                                "owned_by_caller": False,
+                                "message": "Hello acknowledged without lock refresh",
+                                "lock": existing.to_dict() if existing else None,
+                                "caller_session_id": sid,
+                            },
+                        )
                 elif mtype == "heartbeat":
-                    lock = locks.heartbeat(project_slug, msg["session_id"])
-                    await _send(
-                        websocket,
-                        {"type": "heartbeat_ack", "lock": lock.to_dict()},
-                    )
+                    try:
+                        lock = locks.heartbeat(project_slug, msg["session_id"])
+                        await _send(
+                            websocket,
+                            {"type": "heartbeat_ack", "lock": lock.to_dict()},
+                        )
+                    except PermissionError as exc:
+                        holder = locks.read(project_slug)
+                        await _send(
+                            websocket,
+                            {
+                                "type": "lock_lost",
+                                "message": str(exc),
+                                "lock": holder.to_dict() if holder else None,
+                            },
+                        )
                 elif mtype == "wal_steps":
                     if not msg.get("scene_id"):
                         raise ValueError("scene_id required")

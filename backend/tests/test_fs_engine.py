@@ -68,15 +68,43 @@ def test_session_lock_readonly_second_session(project: dict, user_id: str):
     slug = project["slug"]
     first = locks.open_project(user_id, slug)
     assert first.mode == "read_write"
+    assert first.caller_session_id == first.lock.session_id
     second = locks.open_project(user_id, slug, session_id="other-session")
     assert second.mode == "read_only"
     assert second.owned_by_caller is False
+    # Caller keeps a distinct session id; lock payload still describes the holder.
+    assert second.caller_session_id == "other-session"
+    assert second.lock.session_id == first.lock.session_id
 
     forced = locks.force_acquire(user_id, slug, session_id="other-session")
     assert forced.lock.session_id == "other-session"
     hb = locks.heartbeat(slug, "other-session")
     assert hb.session_id == "other-session"
     assert locks.release(slug, "other-session") is True
+
+
+def test_stale_lock_is_reclaimed(project: dict, user_id: str, settings: Settings):
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+    import json
+
+    locks = LockService(settings=settings)
+    slug = project["slug"]
+    first = locks.open_project(user_id, slug)
+    assert first.mode == "read_write"
+
+    # Backdate heartbeat beyond stale window without refreshing via hello.
+    path = locks.lock_path(slug)
+    stale_at = (
+        datetime.now(timezone.utc) - timedelta(seconds=settings.lock_stale_seconds + 5)
+    ).replace(microsecond=0).isoformat()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["heartbeat_at"] = stale_at
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    second = locks.open_project(user_id, slug, session_id="fresh-session")
+    assert second.mode == "read_write"
+    assert second.lock.session_id == "fresh-session"
 
 
 def test_wal_and_checkpoint_recovery(project: dict, user_id: str):

@@ -165,6 +165,7 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         "owned_by_caller": result.owned_by_caller,
         "message": result.message,
         "lock": result.lock.to_dict(),
+        "caller_session_id": result.caller_session_id,
         "tree": tree.to_dict(),
     }
 

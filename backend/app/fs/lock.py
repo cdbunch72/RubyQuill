@@ -31,6 +31,7 @@ class LockResult:
     lock: LockInfo
     owned_by_caller: bool
     message: str
+    caller_session_id: str
 
 
 @dataclass
@@ -65,7 +66,12 @@ class LockService:
         project_slug: str,
         session_id: Optional[str] = None,
     ) -> LockResult:
-        """Acquire lock if free/stale/same session; otherwise return read-only."""
+        """Acquire lock if free/stale/same session; otherwise return read-only.
+
+        Read-only callers always receive a distinct ``caller_session_id`` so they
+        can later force-acquire without impersonating the holder. The ``lock``
+        payload still describes the current holder.
+        """
         existing = self.read(project_slug)
         now = _now_iso()
         sid = session_id or uuid7_str()
@@ -83,6 +89,7 @@ class LockService:
                 lock=lock,
                 owned_by_caller=True,
                 message="Lock acquired",
+                caller_session_id=sid,
             )
 
         if existing.session_id == sid:
@@ -93,6 +100,7 @@ class LockService:
                 lock=existing,
                 owned_by_caller=True,
                 message="Existing session resumed",
+                caller_session_id=sid,
             )
 
         return LockResult(
@@ -100,6 +108,7 @@ class LockService:
             lock=existing,
             owned_by_caller=False,
             message="Project locked by another session",
+            caller_session_id=sid,
         )
 
     def heartbeat(self, project_slug: str, session_id: str) -> LockInfo:

@@ -43,6 +43,8 @@ export type OpenProjectResult = {
   owned_by_caller: boolean;
   message: string;
   lock: LockInfo;
+  /** Caller's session id (distinct from lock.session_id when read_only). */
+  caller_session_id: string;
   tree: ManuscriptTree;
 };
 

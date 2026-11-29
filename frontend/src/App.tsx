@@ -15,8 +15,15 @@ export default function App() {
 
   const forceAcquire = useCallback(async () => {
     if (!session) return;
-    const forced = await api.forceLock(session.slug, session.result.lock.session_id);
-    const result = await api.openProject(session.slug, forced.lock.session_id);
+    // Take over with the caller's distinct session id (never the holder's).
+    const forced = await api.forceLock(
+      session.slug,
+      session.result.caller_session_id
+    );
+    const result = await api.openProject(
+      session.slug,
+      forced.lock.session_id
+    );
     setSession({ ...session, result });
   }, [session]);
 
@@ -32,7 +39,13 @@ export default function App() {
 
   return (
     <IdeShell
-      key={session.slug + session.result.lock.session_id}
+      key={
+        session.slug +
+        ":" +
+        session.result.caller_session_id +
+        ":" +
+        session.result.mode
+      }
       slug={session.slug}
       title={session.title}
       openResult={session.result}
