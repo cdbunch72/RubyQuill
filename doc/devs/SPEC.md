@@ -1,7 +1,7 @@
 # RubyQuill — On-Disk Layout & File Formats
 
 **Publisher:** Gemstone Software (`gemstone.software`)  
-**Backup archive extension:** `.rquill` (standard zip of a project directory)
+**Backup archive:** `.zip` of a project directory with zip comment `RubyQuill-backup;v1` (legacy `.rquill` still restores). Each backup also includes a recovery kit at the archive root.
 
 This document is the canonical reference for paths, file naming, and on-disk JSON/HTML shapes. Runtime behavior lives in [`ARCHITECTURE.md`](./ARCHITECTURE.md); HTTP/WebSocket contracts in [`API.md`](./API.md).
 
@@ -229,7 +229,7 @@ WOFF2 files live under `assets/fonts/<family>/`.
 }
 ```
 
-Excluded from `.rquill` backups.
+Excluded from project backups.
 
 ---
 
@@ -307,7 +307,8 @@ Soft-deleted cards move under `_trash/` (never hard-unlinked).
 
 ---
 
-## 12. Backup / restore (`.rquill`)
+## 12. Backup / restore (`.zip`)
 
-- **Backup:** zip of the project directory excluding `.rq.lock`.
-- **Restore:** archive must contain `rq.project_config.json`. Existing slug → **409** unless `confirm_overwrite=true` (delete-and-replace). `new_title` restores as a new project (new slug) without deleting the source.
+- **Backup:** zip of the project directory excluding `.rq.lock`. Archive comment is `RubyQuill-backup;v1`. Suggested download name `{slug}-YYYY-MM-DD.zip` (UTC date).
+- **Recovery kit** (injected at archive root, not stored in the live project tree): `Recover_my_manuscript.txt`, `recover_manuscript.py`, `recover_manuscript.ps1`. Scripts walk `_folder.json` order, emit H1/H2/H3 + `section-break` / `chapter-break` / `scene-break` separators, accept an output filepath, and leave `assets/images/` for manual recovery.
+- **Restore:** valid zip; must contain `rq.project_config.json`. Zip comment must start with `RubyQuill-backup;` **or** be empty/absent (legacy). Wrong non-empty comment → reject. Recovery kit files are stripped before writing into `projects_dir`. Existing slug → **409** unless `confirm_overwrite=true` (delete-and-replace). `new_title` restores as a new project (new slug) without deleting the source. Legacy `.rquill` uploads remain accepted.

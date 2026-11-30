@@ -4,6 +4,7 @@ import { api, tryRestoreProject } from "@/api/client";
 import type { OpenProjectResult, ProjectSummary } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { saveBackupBlob } from "@/lib/downloadBackup";
 import { getTabId, patchAppSession } from "@/lib/session";
 
 type Props = {
@@ -110,12 +111,7 @@ export function ProjectHome({ onOpened }: Props) {
     if (window.confirm("Download a backup first?")) {
       try {
         const blob = await api.backupProject(slug);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${slug}.rquill`;
-        a.click();
-        URL.revokeObjectURL(url);
+        await saveBackupBlob(slug, blob);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
         return;
@@ -319,7 +315,7 @@ export function ProjectHome({ onOpened }: Props) {
             <input
               ref={restoreInputRef}
               type="file"
-              accept=".rquill,application/zip"
+              accept=".zip,.rquill,application/zip"
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];

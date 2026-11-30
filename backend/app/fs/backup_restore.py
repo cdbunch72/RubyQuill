@@ -1,4 +1,4 @@
-"""`.rquill` zip backup / restore."""
+""".zip backup / restore with RubyQuill magic comment + recovery kit."""
 
 from __future__ import annotations
 
@@ -17,6 +17,15 @@ from app.fs.paths import (
     project_root,
     projects_root,
     title_to_slug,
+)
+
+BACKUP_ZIP_COMMENT = b"RubyQuill-backup;v1"
+BACKUP_ZIP_COMMENT_PREFIX = b"RubyQuill-backup;"
+
+RECOVERY_KIT_FILES = (
+    "Recover_my_manuscript.txt",
+    "recover_manuscript.py",
+    "recover_manuscript.ps1",
 )
 
 
@@ -44,19 +53,37 @@ class RestoreResult:
     config: dict[str, Any]
 
 
+def recovery_kit_dir() -> Path:
+    """Repo ``tools/recovery`` directory (stdlib scripts shipped in backups)."""
+    # backend/app/fs/backup_restore.py -> parents[3] == repo root
+    return Path(__file__).resolve().parents[3] / "tools" / "recovery"
+
+
+def backup_download_filename(project_slug: str, when: datetime | None = None) -> str:
+    """Suggested download name: ``{slug}-YYYY-MM-DD.zip`` (UTC)."""
+    when = when or datetime.now(timezone.utc)
+    return f"{project_slug}-{when.strftime('%Y-%m-%d')}.zip"
+
+
 def backup_project(
     project_slug: str,
     settings: Settings | None = None,
 ) -> Path:
-    """Zip a project directory (excluding `.rq.lock`) into a temp `.rquill` backup."""
+    """Zip a project directory (excluding `.rq.lock`) into a temp `.zip` backup.
+
+    Sets the archive comment to ``RubyQuill-backup;v1`` and injects the
+    recovery kit at the archive root.
+    """
     settings = settings or get_settings()
     root = project_root(project_slug, settings)
     if not (root / PROJECT_CONFIG_NAME).is_file():
         raise FileNotFoundError(f"Project not found: {project_slug}")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    out = Path(tempfile.mkstemp(prefix=f"{project_slug}_", suffix=f"_{stamp}.rquill")[1])
+    out = Path(tempfile.mkstemp(prefix=f"{project_slug}_", suffix=f"_{stamp}.zip")[1])
+    kit_dir = recovery_kit_dir()
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.comment = BACKUP_ZIP_COMMENT
         for path in root.rglob("*"):
             if not path.is_file():
                 continue
@@ -64,6 +91,11 @@ def backup_project(
                 continue
             arcname = path.relative_to(root).as_posix()
             zf.write(path, arcname)
+        for name in RECOVERY_KIT_FILES:
+            src = kit_dir / name
+            if not src.is_file():
+                raise FileNotFoundError(f"Recovery kit file missing: {src}")
+            zf.write(src, name)
     return out
 
 
@@ -74,10 +106,11 @@ def restore_project(
     new_title: str | None = None,
     settings: Settings | None = None,
 ) -> RestoreResult:
-    """Restore a `.rquill` backup into projects_dir.
+    """Restore a RubyQuill ``.zip`` / legacy ``.rquill`` backup into projects_dir.
 
-    Requires ``rq.project_config.json``. If the target slug exists and
-    ``confirm_overwrite`` is false, raises ``RestoreConflictError``.
+    Requires ``rq.project_config.json``. Zip comment must match
+    ``RubyQuill-backup;`` or be empty/absent (legacy). If the target slug
+    exists and ``confirm_overwrite`` is false, raises ``RestoreConflictError``.
     Pass ``new_title`` to restore-as a new project (new slug) without overwrite.
     """
     settings = settings or get_settings()
@@ -89,6 +122,11 @@ def restore_project(
         extract_dir.mkdir()
         _extract_archive(archive, extract_dir)
         project_src = _find_project_root(extract_dir)
+        # Drop injected recovery kit from the restored project tree
+        for name in RECOVERY_KIT_FILES:
+            kit_file = project_src / name
+            if kit_file.is_file():
+                kit_file.unlink()
         config = _read_project_config(project_src)
 
         if new_title and new_title.strip():
@@ -157,12 +195,25 @@ def restore_project(
         )
 
 
+def _validate_backup_comment(comment: bytes) -> None:
+    """Accept ``RubyQuill-backup;…`` or empty/absent (legacy); reject other comments."""
+    if not comment:
+        return
+    if comment.startswith(BACKUP_ZIP_COMMENT_PREFIX):
+        return
+    raise RestoreValidationError(
+        "Not a RubyQuill backup (unrecognized zip comment). "
+        "Expected comment starting with 'RubyQuill-backup;'."
+    )
+
+
 def _extract_archive(archive: Path | BinaryIO, dest: Path) -> None:
     try:
         with zipfile.ZipFile(archive, "r") as zf:
+            _validate_backup_comment(zf.comment or b"")
             _safe_extract(zf, dest)
     except zipfile.BadZipFile as exc:
-        raise RestoreValidationError("Not a valid .rquill zip archive") from exc
+        raise RestoreValidationError("Not a valid zip archive") from exc
 
 
 def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:

@@ -55,7 +55,7 @@ WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
 ### Chrome
 
 - Fixed toolbar (tabs: **File | Home | Lists | Table | Insert**) plus TipTap **BubbleMenu** on non-empty selection.
-- **File:** New / Open / Switch / Close (flush+release), Save (checkpoint+git), Backup (`.rquill`), Restore (overwrite or restore-as), Rename, Delete.
+- **File:** New / Open / Switch / Close (flush+release), Save (checkpoint+git), Backup (`.zip` + `RubyQuill-backup;v1` comment + recovery kit), Restore (overwrite or restore-as; legacy `.rquill` ok), Rename, Delete.
 - Home: styles, inline marks, align/indent/blockquote. Insert: Scene Break, Footnote, Comment, Image, heading shortcuts.
 
 ### Named styles & fonts

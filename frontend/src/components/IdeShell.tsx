@@ -45,6 +45,7 @@ import {
   type SceneCounts,
   type TextMetrics,
 } from "@/lib/metrics";
+import { saveBackupBlob } from "@/lib/downloadBackup";
 import { getTabId, patchAppSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { FileTabActions } from "@/components/Editor/EditorToolbar";
@@ -873,12 +874,7 @@ export function IdeShell({
 
   const downloadBackup = useCallback(async () => {
     const blob = await api.backupProject(projectSlug);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${projectSlug}.rquill`;
-    a.click();
-    URL.revokeObjectURL(url);
+    await saveBackupBlob(projectSlug, blob);
   }, [projectSlug]);
 
   const renameProject = useCallback(async () => {
@@ -1132,7 +1128,7 @@ export function IdeShell({
       <input
         ref={restoreInputRef}
         type="file"
-        accept=".rquill,application/zip"
+        accept=".zip,.rquill,application/zip"
         className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];

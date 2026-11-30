@@ -14,6 +14,7 @@ from app.fs.gitops import auto_commit
 from app.fs.backup_restore import (
     RestoreConflictError,
     RestoreValidationError,
+    backup_download_filename,
     backup_project,
     restore_project,
 )
@@ -158,7 +159,7 @@ def create_project(body: CreateProjectBody) -> dict[str, Any]:
 
 
 @router.post("/restore")
-async def restore_rquill(
+async def restore_backup(
     file: UploadFile = File(...),
     confirm_overwrite: bool = Form(False),
     new_title: Optional[str] = Form(None),
@@ -168,7 +169,7 @@ async def restore_rquill(
     raw = await file.read()
     if not raw:
         raise HTTPException(status_code=400, detail="Empty upload")
-    with tempfile.NamedTemporaryFile(suffix=".rquill", delete=False) as tmp_fh:
+    with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp_fh:
         tmp = Path(tmp_fh.name)
         tmp_fh.write(raw)
     try:
@@ -232,13 +233,13 @@ def patch_project_config(slug: str, body: ProjectConfigPatch) -> dict[str, Any]:
 
 
 @router.get("/{slug}/backup")
-def backup_rquill(slug: str) -> FileResponse:
+def backup_project_zip(slug: str) -> FileResponse:
     project_slug = _slug_param(slug)
     try:
         path = backup_project(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    filename = f"{project_slug}.rquill"
+    filename = backup_download_filename(project_slug)
     return FileResponse(
         path,
         media_type="application/zip",

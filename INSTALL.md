@@ -188,10 +188,10 @@ Session locking: the first tab that opens a project holds `.rq.lock`. A second t
 
 ## 5. Backup & restore
 
-- **Backup:** `GET /api/projects/{slug}/backup` → download a `.rquill` zip (project dir without `.rq.lock`).
-- **Restore:** `POST /api/projects/restore` with the archive. If the slug already exists you get **409** unless `confirm_overwrite=true`.
+- **Backup:** `GET /api/projects/{slug}/backup` → download `{slug}-YYYY-MM-DD.zip` (project dir without `.rq.lock`, zip comment `RubyQuill-backup;v1`, plus recovery scripts at the archive root).
+- **Restore:** `POST /api/projects/restore` with the archive (`.zip` or legacy `.rquill`). If the slug already exists you get **409** unless `confirm_overwrite=true`.
 
-Archives must contain `rq.project_config.json`.
+Archives must contain `rq.project_config.json`. New backups carry a `RubyQuill-backup;` zip comment; empty-comment legacy archives still restore. Offline rescue without the app: unzip and run `recover_manuscript.py` / `recover_manuscript.ps1` (see `Recover_my_manuscript.txt` inside the zip).
 
 ---
 
