@@ -187,8 +187,15 @@ export function EditorContextMenu({
             editor.chain().focus().insertSceneBreak("major").run()
           )}
           {item("Insert Footnote", () => {
-            const content = window.prompt("Footnote text", "") ?? "";
-            editor.chain().focus().insertFootnote(content).run();
+            const prompted = window.prompt("Footnote text", "");
+            const content = prompted ?? "";
+            // #region agent log
+            fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'D',location:'EditorContextMenu.tsx:InsertFootnote',message:'Context menu Insert Footnote',data:{promptCancelled:prompted===null,contentLen:content.length,selection:editor.state.selection.from},timestamp:Date.now()})}).catch(()=>{});
+            // #endregion
+            const ok = editor.chain().focus().insertFootnote(content).run();
+            // #region agent log
+            fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'A',location:'EditorContextMenu.tsx:after',message:'Context menu insert result',data:{ok,htmlHasFootnote:editor.getHTML().includes('data-rq-footnote-id'),domFootnotes:document.querySelectorAll('.rq-footnote').length},timestamp:Date.now()})}).catch(()=>{});
+            // #endregion
           })}
           {item("Mark as Comment", () => {
             const note = window.prompt("Comment note", "note") ?? "note";

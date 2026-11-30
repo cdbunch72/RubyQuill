@@ -52,11 +52,17 @@ export const Footnote = Node.create({
     return {
       insertFootnote:
         (content = "") =>
-        ({ commands }) =>
-          commands.insertContent({
+        ({ commands, editor }) => {
+          const id = newId();
+          const ok = commands.insertContent({
             type: this.name,
-            attrs: { id: newId(), content },
-          }),
+            attrs: { id, content },
+          });
+          // #region agent log
+          fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'A',location:'footnote.ts:insertFootnote',message:'insertFootnote command result',data:{ok,id,contentLen:(content||'').length,htmlHasFootnote:editor.getHTML().includes('data-rq-footnote-id'),htmlSnippet:editor.getHTML().slice(0,500),jsonTypes:JSON.stringify(editor.getJSON())},timestamp:Date.now()})}).catch(()=>{});
+          // #endregion
+          return ok;
+        },
     };
   },
 });

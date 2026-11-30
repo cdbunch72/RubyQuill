@@ -622,8 +622,15 @@ export function EditorToolbar({
               className="h-7 px-2 text-xs"
               disabled={disabled}
               onClick={() => {
-                const content = window.prompt("Footnote text", "") ?? "";
-                editor.chain().focus().insertFootnote(content).run();
+                const prompted = window.prompt("Footnote text", "");
+                const content = prompted ?? "";
+                // #region agent log
+                fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'D',location:'EditorToolbar.tsx:Note',message:'Note button clicked',data:{promptCancelled:prompted===null,contentLen:content.length,editable:editor.isEditable,selection:editor.state.selection.from},timestamp:Date.now()})}).catch(()=>{});
+                // #endregion
+                const ok = editor.chain().focus().insertFootnote(content).run();
+                // #region agent log
+                fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'A',location:'EditorToolbar.tsx:Note:after',message:'Note insert chain result',data:{ok,htmlHasFootnote:editor.getHTML().includes('data-rq-footnote-id'),domFootnotes:document.querySelectorAll('.rq-footnote').length},timestamp:Date.now()})}).catch(()=>{});
+                // #endregion
               }}
             >
               Note

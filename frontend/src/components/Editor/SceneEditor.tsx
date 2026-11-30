@@ -145,6 +145,11 @@ export function SceneEditor({
       const steps = transaction.steps.map((s) => s.toJSON());
       if (steps.length) onSteps(steps);
       const next = ed.getHTML();
+      // #region agent log
+      if (next.includes("data-rq-footnote") || JSON.stringify(steps).includes("footnote")) {
+        fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'C',location:'SceneEditor.tsx:onTransaction',message:'docChanged with footnote signal',data:{htmlHasFootnote:next.includes('data-rq-footnote-id'),stepTypes:steps.map((s:unknown)=>((s as {stepType?:string}).stepType||(s as {slice?:unknown}).slice?'replace':'other')),htmlSnippet:next.slice(0,400)},timestamp:Date.now()})}).catch(()=>{});
+      }
+      // #endregion
       lastHtml.current = next;
       onHtmlChange(next);
     },
@@ -159,6 +164,9 @@ export function SceneEditor({
     if (!editor) return;
     const hasRecovery = (pendingRecovery.current?.length ?? 0) > 0;
     if (html === lastHtml.current && !hasRecovery) return;
+    // #region agent log
+    fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'B',location:'SceneEditor.tsx:setContentEffect',message:'external setContent about to run',data:{hasRecovery,htmlEqLast:html===lastHtml.current,propHtmlHasFootnote:(html||'').includes('data-rq-footnote-id'),lastHtmlHasFootnote:(lastHtml.current||'').includes('data-rq-footnote-id'),editorHtmlHasFootnote:editor.getHTML().includes('data-rq-footnote-id'),propSnippet:(html||'').slice(0,300)},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
     applyingExternal.current = true;
     editor.commands.setContent(html || "<p></p>", { emitUpdate: false });
     if (hasRecovery) {
@@ -173,6 +181,9 @@ export function SceneEditor({
       lastHtml.current = html;
     }
     applyingExternal.current = false;
+    // #region agent log
+    fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'pre-fix',hypothesisId:'B',location:'SceneEditor.tsx:setContentEffect:after',message:'external setContent finished',data:{afterHtmlHasFootnote:editor.getHTML().includes('data-rq-footnote-id'),domFootnotes:typeof document!=='undefined'?document.querySelectorAll('.rq-footnote').length:-1},timestamp:Date.now()})}).catch(()=>{});
+    // #endregion
   }, [editor, html, onHtmlChange, onRecoveryApplied]);
 
   useEffect(() => {
