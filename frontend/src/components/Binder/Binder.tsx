@@ -755,27 +755,7 @@ export function Binder({
 
   const handleManuscriptDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
-    if (!over) {
-      // #region agent log
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
-        },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "post-fix",
-          hypothesisId: "A",
-          location: "Binder.tsx:handleManuscriptDragEnd",
-          message: "drag end with no over",
-          data: { activeId: String(active.id) },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-      return;
-    }
+    if (!over) return;
     const activeId = String(active.id);
     const overRaw = String(over.id);
     const overSectionId = overRaw.startsWith(SECTION_DROP_PREFIX)
@@ -786,44 +766,6 @@ export function Binder({
       : overRaw.startsWith("drop:")
         ? overRaw.slice(5)
         : overRaw;
-    // #region agent log
-    fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Debug-Session-Id": "c80e2d",
-      },
-      body: JSON.stringify({
-        sessionId: "c80e2d",
-        runId: "post-fix",
-        hypothesisId: "F",
-        location: "Binder.tsx:handleManuscriptDragEnd",
-        message: "manuscript drag end",
-        data: {
-          activeId,
-          overRaw,
-          overId,
-          overSectionId,
-          activeIsChapter: chapterParentMap.has(activeId),
-          activeIsScene: sceneParentMap.has(activeId),
-          overIsChapter: !!overId && chapterParentMap.has(overId),
-          overIsScene: !!overId && sceneParentMap.has(overId),
-          sourceSection:
-            chapterParentMap.get(activeId)?.sectionPath ??
-            (sceneParentMap.get(activeId)
-              ? `manuscript/${sceneParentMap.get(activeId)!.sectionId}`
-              : null),
-          targetSection: overSectionId
-            ? `manuscript/${overSectionId}`
-            : chapterParentMap.get(overId)?.sectionPath ??
-              (sceneParentMap.get(overId)
-                ? `manuscript/${sceneParentMap.get(overId)!.sectionId}`
-                : null),
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
     if (!overSectionId && activeId === overId) return;
 
     if (chapterParentMap.has(activeId)) {
@@ -847,32 +789,6 @@ export function Binder({
         }
       }
       if (targetSectionPath && targetSectionPath !== source.sectionPath) {
-        // #region agent log
-        fetch(
-          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Debug-Session-Id": "c80e2d",
-            },
-            body: JSON.stringify({
-              sessionId: "c80e2d",
-              runId: "post-fix",
-              hypothesisId: "C",
-              location: "Binder.tsx:handleManuscriptDragEnd",
-              message: "chapter cross-parent move",
-              data: {
-                id: activeId,
-                from: source.sectionPath,
-                to: targetSectionPath,
-                afterId,
-              },
-              timestamp: Date.now(),
-            }),
-          }
-        ).catch(() => {});
-        // #endregion
         await onMoveNode({
           kind: "chapter",
           id: activeId,
@@ -907,27 +823,6 @@ export function Binder({
         if (!firstChapter) return;
         const toPath = `manuscript/${overSectionId}/${firstChapter.id}`;
         if (toPath === source.chapterPath) return;
-        // #region agent log
-        fetch(
-          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Debug-Session-Id": "c80e2d",
-            },
-            body: JSON.stringify({
-              sessionId: "c80e2d",
-              runId: "post-fix",
-              hypothesisId: "F",
-              location: "Binder.tsx:handleManuscriptDragEnd",
-              message: "scene cross-section via section drop",
-              data: { id: activeId, from: source.chapterPath, to: toPath },
-              timestamp: Date.now(),
-            }),
-          }
-        ).catch(() => {});
-        // #endregion
         await onMoveNode({
           kind: "scene",
           id: activeId,
@@ -939,32 +834,6 @@ export function Binder({
       }
       const overScene = sceneParentMap.get(overId);
       if (overScene && overScene.chapterPath !== source.chapterPath) {
-        // #region agent log
-        fetch(
-          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "X-Debug-Session-Id": "c80e2d",
-            },
-            body: JSON.stringify({
-              sessionId: "c80e2d",
-              runId: "post-fix",
-              hypothesisId: "C",
-              location: "Binder.tsx:handleManuscriptDragEnd",
-              message: "scene cross-parent via scene",
-              data: {
-                id: activeId,
-                from: source.chapterPath,
-                to: overScene.chapterPath,
-                afterId: overId,
-              },
-              timestamp: Date.now(),
-            }),
-          }
-        ).catch(() => {});
-        // #endregion
         await onMoveNode({
           kind: "scene",
           id: activeId,
@@ -978,27 +847,6 @@ export function Binder({
       if (overChapter) {
         const toPath = `manuscript/${overChapter.sectionId}/${overId}`;
         if (toPath !== source.chapterPath) {
-          // #region agent log
-          fetch(
-            "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "X-Debug-Session-Id": "c80e2d",
-              },
-              body: JSON.stringify({
-                sessionId: "c80e2d",
-                runId: "post-fix",
-                hypothesisId: "C",
-                location: "Binder.tsx:handleManuscriptDragEnd",
-                message: "scene cross-parent via chapter",
-                data: { id: activeId, from: source.chapterPath, to: toPath },
-                timestamp: Date.now(),
-              }),
-            }
-          ).catch(() => {});
-          // #endregion
           await onMoveNode({
             kind: "scene",
             id: activeId,
