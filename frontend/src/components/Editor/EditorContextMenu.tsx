@@ -187,8 +187,7 @@ export function EditorContextMenu({
             editor.chain().focus().insertSceneBreak("major").run()
           )}
           {item("Insert Footnote", () => {
-            const content = window.prompt("Footnote text", "") ?? "";
-            editor.chain().focus().insertFootnote(content).run();
+            editor.chain().focus().insertFootnote().run();
           })}
           {item("Mark as Comment", () => {
             const note = window.prompt("Comment note", "note") ?? "note";

@@ -38,6 +38,12 @@ export function scopeStats(
 }
 
 const COMMENT_MARK_RE = /<mark\b[^>]*data-rq-comment\b[^>]*>[\s\S]*?<\/mark>/gi;
+const FOOTNOTES_DIV_RE =
+  /<div\b[^>]*data-rq-footnotes\b[^>]*>[\s\S]*?<\/div>/gi;
+const FOOTNOTE_REF_RE =
+  /<sup\b[^>]*data-rq-fn-ref\b[^>]*>[\s\S]*?<\/sup>/gi;
+const LEGACY_FOOTNOTE_RE =
+  /<sup\b[^>]*data-rq-footnote-id\b[^>]*>[\s\S]*?<\/sup>/gi;
 const TAG_RE = /<[^>]+>/g;
 const ENTITY_RE = /&(#x?[0-9a-f]+|[a-z]+);/gi;
 
@@ -68,6 +74,9 @@ function unescapeEntities(text: string): string {
 
 export function computeMetrics(html: string): TextMetrics {
   let text = html.replace(COMMENT_MARK_RE, " ");
+  text = text.replace(FOOTNOTES_DIV_RE, " ");
+  text = text.replace(FOOTNOTE_REF_RE, " ");
+  text = text.replace(LEGACY_FOOTNOTE_RE, " ");
   text = text.replace(TAG_RE, " ");
   text = unescapeEntities(text);
   // Em-dashes are word boundaries
@@ -80,4 +89,20 @@ export function computeMetrics(html: string): TextMetrics {
   const tokens = Math.ceil(characters / 4);
 
   return { words, characters, pages, tokens };
+}
+
+/** Word/character counts for the footnotes container only (optional UI). */
+export function computeFootnoteMetrics(html: string): SceneCounts {
+  const parts = html.match(
+    /<div\b[^>]*data-rq-footnotes\b[^>]*>[\s\S]*?<\/div>/gi
+  );
+  if (!parts) return { words: 0, characters: 0 };
+  let text = parts.join(" ");
+  text = text.replace(TAG_RE, " ");
+  text = unescapeEntities(text);
+  text = text.replace(/—/g, " ");
+  text = text.replace(/\s+/g, " ").trim();
+  const characters = text.length;
+  const words = text === "" ? 0 : text.split(" ").filter(Boolean).length;
+  return { words, characters };
 }

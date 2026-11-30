@@ -72,7 +72,7 @@ WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
 
 ### Custom nodes & marks
 
-Typography (smart quotes, em-dashes, ellipses); scene markers; footnotes; comments (stripped at compile); underline; text align; template pills `{{ ... }}` (v2 stub); context menu with spellcheck, Add to Dictionary, Create Lore Card, insert helpers.
+Typography (smart quotes, em-dashes, ellipses); scene markers; footnotes (inline `data-rq-fn-ref` + scene-end `data-rq-footnotes` asides with rich text; marker style `ordinal|symbol|id`); comments (stripped at compile); underline; text align; template pills `{{ ... }}` (v2 stub); context menu with spellcheck, Add to Dictionary, Create Lore Card, insert helpers.
 
 ### Live metrics
 

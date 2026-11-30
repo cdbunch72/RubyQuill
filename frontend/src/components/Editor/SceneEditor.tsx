@@ -15,8 +15,12 @@ import { Placeholder } from "@tiptap/extensions";
 import type { CustomStyles, LoreCard, ProjectFont } from "@/api/types";
 import { encodeSlug } from "@/api/client";
 import { projectFontFaceCss } from "@/fonts/core";
+import {
+  migrateLegacyFootnotesHtml,
+  type FootnoteMarkerStyle,
+} from "@/lib/footnotes";
 import { SceneBreak } from "./extensions/sceneBreak";
-import { Footnote } from "./extensions/footnote";
+import { footnoteExtensions } from "./extensions/footnote";
 import { Comment } from "./extensions/comment";
 import {
   LoreHighlight,
@@ -49,6 +53,7 @@ type Props = {
   projectSlug?: string;
   customStyles?: CustomStyles;
   projectFonts?: ProjectFont[];
+  footnoteMarkerStyle?: FootnoteMarkerStyle;
   recoverySteps?: unknown[];
   fileActions?: FileTabActions;
   onStylesChange?: (styles: CustomStyles, fonts: ProjectFont[]) => void;
@@ -66,6 +71,7 @@ export function SceneEditor({
   projectSlug,
   customStyles,
   projectFonts = [],
+  footnoteMarkerStyle = "ordinal",
   recoverySteps = [],
   fileActions,
   onStylesChange,
@@ -76,7 +82,8 @@ export function SceneEditor({
   onLoreCreated,
 }: Props) {
   const applyingExternal = useRef(false);
-  const lastHtml = useRef(html);
+  const initialHtml = migrateLegacyFootnotesHtml(html || "<p></p>");
+  const lastHtml = useRef(initialHtml);
   const pendingRecovery = useRef<unknown[]>(recoverySteps);
   const [manageOpen, setManageOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -98,8 +105,10 @@ export function SceneEditor({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
+        document: false,
         heading: { levels: [1, 2, 3] },
       }),
+      ...footnoteExtensions(footnoteMarkerStyle),
       Typography,
       Underline,
       TextAlign.configure({
@@ -113,7 +122,6 @@ export function SceneEditor({
         placeholder: "Begin the scene…",
       }),
       SceneBreak,
-      Footnote,
       Comment,
       LoreHighlight,
       ParagraphStyle,
@@ -122,7 +130,7 @@ export function SceneEditor({
       ListStyle,
       Figure,
     ],
-    content: html || "<p></p>",
+    content: initialHtml,
     editable,
     editorProps: {
       attributes: {
@@ -157,10 +165,28 @@ export function SceneEditor({
 
   useEffect(() => {
     if (!editor) return;
+    editor.commands.setFootnoteMarkerStyle(footnoteMarkerStyle);
+  }, [editor, footnoteMarkerStyle]);
+
+  // Persist migrated HTML once after mount if legacy footnotes were rewritten.
+  useEffect(() => {
+    if (!editor) return;
+    if (initialHtml !== (html || "<p></p>")) {
+      const next = editor.getHTML();
+      lastHtml.current = next;
+      onHtmlChange(next);
+    }
+    // intentionally once on mount for this scene key
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor) return;
     const hasRecovery = (pendingRecovery.current?.length ?? 0) > 0;
-    if (html === lastHtml.current && !hasRecovery) return;
+    const incoming = migrateLegacyFootnotesHtml(html || "<p></p>");
+    if (incoming === lastHtml.current && !hasRecovery) return;
     applyingExternal.current = true;
-    editor.commands.setContent(html || "<p></p>", { emitUpdate: false });
+    editor.commands.setContent(incoming, { emitUpdate: false });
     if (hasRecovery) {
       const steps = pendingRecovery.current;
       pendingRecovery.current = [];
@@ -170,7 +196,8 @@ export function SceneEditor({
       onHtmlChange(next);
       onRecoveryApplied?.();
     } else {
-      lastHtml.current = html;
+      lastHtml.current = incoming;
+      if (incoming !== (html || "<p></p>")) onHtmlChange(incoming);
     }
     applyingExternal.current = false;
   }, [editor, html, onHtmlChange, onRecoveryApplied]);

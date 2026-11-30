@@ -109,6 +109,7 @@ class ProjectConfigPatch(BaseModel):
     custom_styles: Optional[dict[str, Any]] = None
     project_fonts: Optional[list[dict[str, Any]]] = None
     footnote_placement: Optional[str] = None
+    footnote_marker_style: Optional[Literal["ordinal", "symbol", "id"]] = None
     compile_targets: Optional[list[str]] = None
     lore_bfs: Optional[dict[str, Any]] = None
     author: Optional[str] = None

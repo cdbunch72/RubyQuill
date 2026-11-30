@@ -85,6 +85,39 @@ def test_compute_metrics_matches_frontend_rules():
     assert m["pages"] == m["characters"] / 6 / 250
 
 
+def test_compute_metrics_excludes_footnotes():
+    html = (
+        '<p>Prose here<sup data-rq-fn-ref="1">'
+        '<a href="#fn-1">[1]</a></sup></p>'
+        '<div class="rq-footnotes" data-rq-footnotes="true">'
+        '<aside id="fn-1" data-rq-fn-id="1"><p>Note body words</p></aside>'
+        "</div>"
+    )
+    m = compute_metrics(html)
+    assert m["words"] == 2  # Prose, here
+
+
+def test_migrate_legacy_footnotes_and_pretty_print():
+    from app.fs.footnotes import migrate_legacy_footnotes_html
+
+    legacy = (
+        '<p>Text<sup data-rq-footnote-id="id-abc" data-rq-content="A note" '
+        'class="rq-footnote" title="A note">*</sup></p>'
+    )
+    migrated = migrate_legacy_footnotes_html(legacy)
+    assert 'data-rq-fn-ref="id-abc"' in migrated
+    assert 'data-rq-footnotes="true"' in migrated
+    assert 'data-rq-fn-id="id-abc"' in migrated
+    assert "A note" in migrated
+    assert "data-rq-content" not in migrated
+
+    pretty = pretty_print_scene_html(
+        "0195test", "T", "0195test.json", migrated
+    )
+    assert "\n<aside " in pretty or pretty.count("<aside") == 1
+    assert 'data-rq-footnotes="true"' in pretty
+
+
 def test_create_node_section_chapter_scene_ordering(project: dict, settings: Settings):
     slug = project["slug"]
     tree = load_manuscript_tree(slug)

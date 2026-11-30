@@ -622,8 +622,7 @@ export function EditorToolbar({
               className="h-7 px-2 text-xs"
               disabled={disabled}
               onClick={() => {
-                const content = window.prompt("Footnote text", "") ?? "";
-                editor.chain().focus().insertFootnote(content).run();
+                editor.chain().focus().insertFootnote().run();
               }}
             >
               Note

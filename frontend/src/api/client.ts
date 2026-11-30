@@ -456,6 +456,7 @@ export const api = {
       custom_styles?: CustomStyles;
       project_fonts?: ProjectFont[];
       footnote_placement?: string;
+      footnote_marker_style?: "ordinal" | "symbol" | "id";
       title?: string;
     }
   ) =>

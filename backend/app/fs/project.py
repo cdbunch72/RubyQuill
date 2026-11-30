@@ -20,6 +20,7 @@ from app.uuid7 import uuid7_str
 DEFAULT_PROJECT = {
     "author": "local_admin",
     "footnote_placement": "end-of-chapter",
+    "footnote_marker_style": "ordinal",
     "compile_targets": ["docx", "odt", "html", "epub"],
     "custom_styles": default_custom_styles(),
     "project_fonts": [],
@@ -239,6 +240,10 @@ class ProjectService:
         if "project_fonts" not in data or not isinstance(data["project_fonts"], list):
             data["project_fonts"] = []
             dirty = True
+        marker = data.get("footnote_marker_style")
+        if marker not in ("ordinal", "symbol", "id"):
+            data["footnote_marker_style"] = "ordinal"
+            dirty = True
         # Ensure fonts dir exists for older projects
         fonts = root / "assets" / "fonts"
         if not fonts.is_dir():
@@ -254,6 +259,7 @@ class ProjectService:
             "custom_styles",
             "project_fonts",
             "footnote_placement",
+            "footnote_marker_style",
             "compile_targets",
             "lore_bfs",
             "author",

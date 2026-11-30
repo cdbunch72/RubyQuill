@@ -51,12 +51,15 @@ export type ProjectFont = {
   files: string[];
 };
 
+export type FootnoteMarkerStyle = "ordinal" | "symbol" | "id";
+
 export type ProjectConfig = {
   id: string;
   slug: string;
   title: string;
   author?: string;
   footnote_placement?: string;
+  footnote_marker_style?: FootnoteMarkerStyle;
   custom_styles?: CustomStyles;
   project_fonts?: ProjectFont[];
   [key: string]: unknown;

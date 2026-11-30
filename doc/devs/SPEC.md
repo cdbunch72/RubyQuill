@@ -101,11 +101,18 @@ API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config
    ```html
    <!-- rq:scene id="0195f8a3-..." title="The Ambush" meta="0195f8a3-....json" -->
    ```
-   Block elements (`<p>`, `<blockquote>`, `<hr>`, `<aside>`) **must** be serialized one per line on save so `git diff` operates cleanly at the paragraph level.
+   Block elements (`<p>`, `<blockquote>`, `<hr>`, `<aside>`, footnotes `<div>`) **must** be serialized one per line on save so `git diff` operates cleanly at the paragraph level. Inside `<div data-rq-footnotes>`, each `<aside>` is one line.
 3. **Named styles in HTML:** `<p data-rq-style="normal">…</p>`, `<span data-rq-char-style="emphasis">…</span>`.
 4. **Lists:** `data-rq-list-style` on `<ul>` / `<ol>` (`disc|circle|square|dash|none` or ordered variants).
 5. **Scene breaks:** `<hr data-rq-break="none|minor|major">`.
-6. **Footnotes / comments:** `<sup data-rq-footnote-id="..." data-rq-content="...">`, `<mark data-rq-comment="...">`.
+6. **Footnotes:** Inline ref `<sup data-rq-fn-ref="<id>"><a href="#fn-<id>" role="doc-noteref">[<id>]</a></sup>` plus an optional scene-end container (omitted when empty):
+   ```html
+   <div class="rq-footnotes" data-rq-footnotes="true">
+   <aside id="fn-1" data-rq-fn-id="1" role="doc-footnote"><p>…</p></aside>
+   </div>
+   ```
+   Ids are user-assignable slugs matching `[A-Za-z0-9_-]+` (default next integer). Multiple refs may share one id. Deleting the last ref removes its aside (no orphans).
+7. **Comments:** `<mark data-rq-comment="...">`.
 
 ---
 
@@ -150,6 +157,7 @@ Default seed on project create:
   "created_at": "<iso8601>",
   "updated_at": "<iso8601>",
   "footnote_placement": "end-of-chapter",
+  "footnote_marker_style": "ordinal",
   "compile_targets": ["docx", "odt", "html", "epub"],
   "custom_styles": { },
   "project_fonts": [],

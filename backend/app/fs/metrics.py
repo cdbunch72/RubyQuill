@@ -10,6 +10,18 @@ _COMMENT_MARK_RE = re.compile(
     r"<mark\b[^>]*data-rq-comment\b[^>]*>[\s\S]*?</mark>",
     re.IGNORECASE,
 )
+_FOOTNOTES_DIV_RE = re.compile(
+    r"<div\b[^>]*data-rq-footnotes\b[^>]*>[\s\S]*?</div>",
+    re.IGNORECASE,
+)
+_FOOTNOTE_REF_RE = re.compile(
+    r"<sup\b[^>]*data-rq-fn-ref\b[^>]*>[\s\S]*?</sup>",
+    re.IGNORECASE,
+)
+_LEGACY_FOOTNOTE_RE = re.compile(
+    r"<sup\b[^>]*data-rq-footnote-id\b[^>]*>[\s\S]*?</sup>",
+    re.IGNORECASE,
+)
 _TAG_RE = re.compile(r"<[^>]+>")
 _ENTITY_RE = re.compile(r"&(#x?[0-9a-f]+|[a-z]+);", re.IGNORECASE)
 
@@ -60,6 +72,9 @@ def _unescape_entities(text: str) -> str:
 
 def compute_metrics(html: str) -> TextMetrics:
     text = _COMMENT_MARK_RE.sub(" ", html or "")
+    text = _FOOTNOTES_DIV_RE.sub(" ", text)
+    text = _FOOTNOTE_REF_RE.sub(" ", text)
+    text = _LEGACY_FOOTNOTE_RE.sub(" ", text)
     text = _TAG_RE.sub(" ", text)
     text = _unescape_entities(text)
     text = text.replace("—", " ")

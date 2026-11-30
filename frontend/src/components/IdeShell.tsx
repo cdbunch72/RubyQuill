@@ -257,6 +257,9 @@ export function IdeShell({
   const [selectedLoreId, setSelectedLoreId] = useState<string | null>(null);
   const [customStyles, setCustomStyles] = useState<CustomStyles | undefined>();
   const [projectFonts, setProjectFonts] = useState<ProjectFont[]>([]);
+  const [footnoteMarkerStyle, setFootnoteMarkerStyle] = useState<
+    "ordinal" | "symbol" | "id"
+  >("ordinal");
   const [inspectorCollapsed, setInspectorCollapsed] = useState(() => {
     try {
       return localStorage.getItem(COLLAPSE_KEY) === "1";
@@ -487,6 +490,12 @@ export function IdeShell({
       .then((res) => {
         setCustomStyles(res.project.custom_styles);
         setProjectFonts(res.project.project_fonts || []);
+        const style = res.project.footnote_marker_style;
+        setFootnoteMarkerStyle(
+          style === "symbol" || style === "id" || style === "ordinal"
+            ? style
+            : "ordinal"
+        );
       })
       .catch(console.error);
   }, [projectSlug]);
@@ -1246,6 +1255,7 @@ export function IdeShell({
               projectSlug={projectSlug}
               customStyles={customStyles}
               projectFonts={projectFonts}
+              footnoteMarkerStyle={footnoteMarkerStyle}
               recoverySteps={recoverySteps}
               fileActions={fileActions}
               onStylesChange={(s, f) => {

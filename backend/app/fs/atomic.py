@@ -8,7 +8,20 @@ import tempfile
 from pathlib import Path
 
 
-_BLOCK_TAGS = ("p", "blockquote", "hr", "aside", "h1", "h2", "h3", "h4", "ul", "ol", "li")
+_BLOCK_TAGS = (
+    "p",
+    "blockquote",
+    "hr",
+    "aside",
+    "div",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "ul",
+    "ol",
+    "li",
+)
 
 
 def atomic_write_text(path: Path, content: str, encoding: str = "utf-8") -> None:
@@ -60,11 +73,14 @@ def pretty_print_scene_html(
     body_html: str,
 ) -> str:
     """Serialize a scene as pretty, one-block-per-line HTML with RQ header."""
+    from app.fs.footnotes import migrate_legacy_footnotes_html, pretty_footnotes_block
+
     header = (
         f'<!-- rq:scene id="{scene_id}" title="{_escape_attr(title)}" '
         f'meta="{meta_filename}" -->'
     )
-    body = _normalize_block_lines(body_html.strip())
+    migrated = migrate_legacy_footnotes_html(body_html.strip())
+    body = pretty_footnotes_block(_normalize_block_lines(migrated))
     if body:
         return f"{header}\n{body}\n"
     return f"{header}\n"
