@@ -1,10 +1,11 @@
 const TAB_KEY = "rq.tab_id";
 
-function uuidLike(): string {
-  if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
+/** UUID when available; falls back on non-secure origins (LAN HTTP). */
+export function uuidLike(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `tab-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 /** Per-tab id in sessionStorage (survives reload of this tab only). */
