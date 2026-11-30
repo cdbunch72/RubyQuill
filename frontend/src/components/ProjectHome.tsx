@@ -234,13 +234,20 @@ export function ProjectHome({ onOpened }: Props) {
         <ThemeToggle />
       </div>
       <div className="w-full max-w-lg space-y-8">
-        <div>
-          <h1 className="font-display text-4xl font-semibold tracking-tight text-ink-900">
-            RubyQuill
-          </h1>
-          <p className="mt-2 text-sm text-ink-500">
-            Open a manuscript or start a new one.
-          </p>
+        <div className="flex items-center gap-4">
+          <img
+            src="/logo/Ruby_Quill_logo.png"
+            alt=""
+            className="h-20 w-20 shrink-0 object-contain"
+          />
+          <div>
+            <h1 className="font-display text-4xl font-semibold tracking-tight text-ink-900">
+              RubyQuill
+            </h1>
+            <p className="mt-2 text-sm text-ink-500">
+              Open a manuscript or start a new one.
+            </p>
+          </div>
         </div>
 
         <section className="space-y-3 rounded-lg border border-ink-200 bg-paper p-4">

@@ -1141,8 +1141,13 @@ export function IdeShell({
           <button
             type="button"
             onClick={() => void closeProject({ gitCommit: true })}
-            className="font-display text-lg font-semibold tracking-tight text-ink-900"
+            className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-ink-900"
           >
+            <img
+              src="/logo/Ruby_Quill_logo_64.png"
+              alt=""
+              className="h-6 w-6"
+            />
             RubyQuill
           </button>
           <span className="truncate text-sm text-ink-500">{projectTitle}</span>
