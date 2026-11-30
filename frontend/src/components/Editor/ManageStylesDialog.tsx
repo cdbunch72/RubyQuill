@@ -345,6 +345,13 @@ export function ManageStylesDialog({
                 onClear={() => clearAttr("indent_em")}
               />
             </div>
+            <InheritNumber
+              label="First-line indent (em)"
+              step="0.05"
+              value={current.attrs.first_line_indent_em}
+              onSet={(n) => setAttr("first_line_indent_em", n)}
+              onClear={() => clearAttr("first_line_indent_em")}
+            />
           </>
         )}
         <details className="rounded border border-ink-200 p-2">

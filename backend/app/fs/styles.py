@@ -107,7 +107,12 @@ def default_custom_styles() -> dict[str, Any]:
         "paragraph": {
             # Normal: manuscript base, but no font_weight/italic/underline
             # so TipTap Bold/Italic marks can cascade.
-            "normal": _para("Normal", key="normal", next_style="normal"),
+            "normal": _para(
+                "Normal",
+                key="normal",
+                first_line_indent_em=1.5,
+                next_style="normal",
+            ),
             "heading_1": _para(
                 "Heading 1",
                 key="heading_1",
@@ -116,6 +121,7 @@ def default_custom_styles() -> dict[str, Any]:
                 space_before_em=1.2,
                 space_after_em=0.6,
                 line_height=1.3,
+                first_line_indent_em=0,
                 next_style="normal",
                 html_tag="h1",
                 docx_style="Heading 1",
@@ -128,6 +134,7 @@ def default_custom_styles() -> dict[str, Any]:
                 space_before_em=1.0,
                 space_after_em=0.5,
                 line_height=1.35,
+                first_line_indent_em=0,
                 next_style="normal",
                 html_tag="h2",
                 docx_style="Heading 2",
@@ -140,6 +147,7 @@ def default_custom_styles() -> dict[str, Any]:
                 space_before_em=0.85,
                 space_after_em=0.4,
                 line_height=1.4,
+                first_line_indent_em=0,
                 next_style="normal",
                 html_tag="h3",
                 docx_style="Heading 3",
@@ -149,6 +157,7 @@ def default_custom_styles() -> dict[str, Any]:
                 key="block_quote",
                 italic=True,
                 indent_em=1.5,
+                first_line_indent_em=0,
                 space_before_em=0.75,
                 space_after_em=0.75,
                 next_style="normal",
