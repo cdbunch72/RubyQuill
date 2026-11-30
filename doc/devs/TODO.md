@@ -1,0 +1,18 @@
+# RubyQuill — Future Features (Parked During Active Writing)
+
+## High Value / Next Sprint
+- [ ] **Scrivenings Mode (Multi-Scene Continuous View):** View/edit a full Chapter or Section as a continuous scrollable stream with visual dividers between scenes.
+- [ ] **Milestone 4 Compiler & Export:** Pandoc `.docx` / `.odt` / `.epub` export, Jinja2/Liquid template pass, auto-glossary generation, front/backmatter variations.
+
+## Recovery Kit Enhancements
+- [ ] Format Story Bible cards (Characters, Locations, Lore) into an appendix in the emergency recovery HTML output.
+- [ ] Rewrite relative `assets/images/` paths in the recovery HTML output so images render inline when opened locally.
+
+## Packaging & v1.0 Prep
+- [ ] Single-container `Dockerfile` (`127.0.0.1:8000` default) + FastAPI static `frontend/dist` mount.
+- [ ] Tauri desktop wrapper for Windows/macOS one-click install.
+- [ ] Code audit & cleanup pass (simplify vibe-coded route handlers, path-traversal assertions).
+
+## v1.5 / v2.0
+- [ ] OIDC Authentication (Google, Microsoft, Discord, generic OIDC discovery URL) + Reverse Proxy header mode.
+- [ ] AI Assistant Integration (OpenAI / Gemini / Claude / local Ollama) with BFS Lorebook context & Markdown paste sanitizer.
