@@ -622,23 +622,8 @@ export function EditorToolbar({
               className="h-7 px-2 text-xs"
               disabled={disabled}
               onClick={() => {
-                const prompted = window.prompt("Footnote text", "");
-                const content = prompted ?? "";
-                const hasCmd = typeof (editor.commands as { insertFootnote?: unknown }).insertFootnote === "function";
-                const extNames = editor.extensionManager.extensions.map((e) => e.name);
-                // #region agent log
-                fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'post-fix',hypothesisId:'A',location:'EditorToolbar.tsx:Note',message:'Note button clicked',data:{promptCancelled:prompted===null,contentLen:content.length,editable:editor.isEditable,selection:editor.state.selection.from,hasCmd,hasFootnoteExt:extNames.includes('footnote'),schemaHasFootnote:!!editor.schema.nodes.footnote,hasRandomUUID:typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function',host:location.hostname},timestamp:Date.now()})}).catch(()=>{});
-                // #endregion
-                try {
-                  const ok = editor.chain().focus().insertFootnote(content).run();
-                  // #region agent log
-                  fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'post-fix',hypothesisId:'A',location:'EditorToolbar.tsx:Note:after',message:'Note insert chain result',data:{ok,htmlHasFootnote:editor.getHTML().includes('data-rq-footnote-id'),domFootnotes:document.querySelectorAll('.rq-footnote').length},timestamp:Date.now()})}).catch(()=>{});
-                  // #endregion
-                } catch (err) {
-                  // #region agent log
-                  fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'post-fix',hypothesisId:'A',location:'EditorToolbar.tsx:Note:throw',message:'Note insert threw',data:{err:String(err),stack:(err as Error)?.stack?.slice(0,800)},timestamp:Date.now()})}).catch(()=>{});
-                  // #endregion
-                }
+                const content = window.prompt("Footnote text", "") ?? "";
+                editor.chain().focus().insertFootnote(content).run();
               }}
             >
               Note

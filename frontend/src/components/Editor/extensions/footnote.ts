@@ -49,24 +49,11 @@ export const Footnote = Node.create({
     return {
       insertFootnote:
         (content = "") =>
-        ({ commands, editor }) => {
-          const id = uuidLike();
-          let ok = false;
-          let insertErr: string | null = null;
-          try {
-            ok = commands.insertContent({
-              type: this.name,
-              attrs: { id, content },
-            });
-          } catch (e) {
-            insertErr = String(e);
-          }
-          // #region agent log
-          fetch('http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf',{method:'POST',headers:{'Content-Type':'application/json','X-Debug-Session-Id':'fb5708'},body:JSON.stringify({sessionId:'fb5708',runId:'post-fix',hypothesisId:'A',location:'footnote.ts:insertFootnote',message:'insertFootnote command result',data:{ok,insertErr,id,contentLen:(content||'').length,htmlHasFootnote:editor.getHTML().includes('data-rq-footnote-id'),idPrefix:String(id).slice(0,8)},timestamp:Date.now()})}).catch(()=>{});
-          // #endregion
-          if (insertErr) throw new Error(insertErr);
-          return ok;
-        },
+        ({ commands }) =>
+          commands.insertContent({
+            type: this.name,
+            attrs: { id: uuidLike(), content },
+          }),
     };
   },
 });
