@@ -97,6 +97,8 @@ export type TreeNode = {
   path?: string;
   meta_path?: string;
   meta?: Record<string, unknown>;
+  word_count?: number;
+  character_count?: number;
   children?: TreeNode[];
 };
 
@@ -127,8 +129,22 @@ export type SceneMeta = {
   setting?: string | null;
   notes?: string;
   checkpoint_id?: string | null;
+  word_count?: number;
+  character_count?: number;
   token_count?: number;
   [key: string]: unknown;
+};
+
+export type CheckpointResult = {
+  scene_id: string;
+  checkpoint_id: string;
+  title: string;
+  html_path: string;
+  word_count: number;
+  character_count: number;
+  token_count: number;
+  wal?: unknown;
+  git?: { committed: boolean; message: string; sha: string | null } | null;
 };
 
 export type SceneDocument = {

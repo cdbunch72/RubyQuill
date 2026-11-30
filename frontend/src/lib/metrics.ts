@@ -10,6 +10,33 @@ export type TextMetrics = {
   tokens: number;
 };
 
+export type SceneCounts = {
+  words: number;
+  characters: number;
+};
+
+export type ScopeStats = {
+  words: number;
+  pages: number;
+  delta: number;
+};
+
+/** Publishing page estimate from summed character counts. */
+export function pagesFromChars(characters: number): number {
+  return characters === 0 ? 0 : characters / 6 / 250;
+}
+
+export function scopeStats(
+  counts: SceneCounts,
+  baselineWords: number
+): ScopeStats {
+  return {
+    words: counts.words,
+    pages: pagesFromChars(counts.characters),
+    delta: counts.words - baselineWords,
+  };
+}
+
 const COMMENT_MARK_RE = /<mark\b[^>]*data-rq-comment\b[^>]*>[\s\S]*?<\/mark>/gi;
 const TAG_RE = /<[^>]+>/g;
 const ENTITY_RE = /&(#x?[0-9a-f]+|[a-z]+);/gi;

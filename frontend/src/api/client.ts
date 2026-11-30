@@ -1,5 +1,6 @@
 import type {
   AssetImage,
+  CheckpointResult,
   CoreFont,
   CustomStyles,
   LoreCard,
@@ -252,10 +253,13 @@ export const api = {
       summary?: string;
     }
   ) =>
-    request(`/api/projects/${encodeSlug(slug)}/scenes/${sceneId}/checkpoint`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
+    request<CheckpointResult>(
+      `/api/projects/${encodeSlug(slug)}/scenes/${sceneId}/checkpoint`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
 
   appendWalSteps: (
     slug: string,

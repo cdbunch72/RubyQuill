@@ -78,9 +78,10 @@ Typography (smart quotes, em-dashes, ellipses); scene markers; footnotes; commen
 
 Single-pass counter (strip tags/comments/annotations, unescape entities, em-dashes as word boundaries):
 
-- Whitespace words: scene / chapter / total / session delta
-- Publishing page estimate: `(chars including spaces / 6) / 250`
-- Token estimate: `~chars / 4` cached per scene and lore card
+- Whitespace words + pages for **scene / chapter / manuscript**, each with a **project-session** Δ (baselines frozen at project open; scene switches do not reset)
+- Manuscript totals exclude front/back matter; chapter row is hidden for matter scenes
+- Publishing page estimate: `(chars including spaces / 6) / 250` (sum characters per scope, then convert)
+- Token estimate: `~chars / 4` shown for the open scene only; `word_count` / `character_count` / `token_count` cached on scene sidecars (and lore cards for tokens)
 
 ---
 

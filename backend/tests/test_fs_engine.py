@@ -4,11 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import json
+
 from app.app_config import DEFAULT_LOCK_STALE_SECONDS, load_app_config
 from app.config import Settings
 from app.fs.atomic import pretty_print_scene_html
 from app.fs.gitops import auto_commit
 from app.fs.lock import LockService
+from app.fs.metrics import compute_metrics
 from app.fs.paths import PROJECT_CONFIG_NAME, title_to_slug
 from app.fs.project import create_project_layout
 from app.fs.scenes import SceneService
@@ -61,6 +64,25 @@ def test_manuscript_tree_loader(project: dict):
     scene = chapter.children[0]  # type: ignore[union-attr]
     assert scene.id  # type: ignore[union-attr]
     assert scene.title == "Opening"  # type: ignore[union-attr]
+    assert scene.word_count == 0  # type: ignore[union-attr]
+    assert scene.character_count == 0  # type: ignore[union-attr]
+    as_dict = tree.to_dict()["tree"]
+    scene_dict = as_dict["children"][0]["children"][0]["children"][0]
+    assert scene_dict["word_count"] == 0
+    assert scene_dict["character_count"] == 0
+
+
+def test_compute_metrics_matches_frontend_rules():
+    html = (
+        '<p>Hello—world</p>'
+        '<mark data-rq-comment="1">ignore me</mark>'
+        "<p>More&nbsp;words</p>"
+    )
+    m = compute_metrics(html)
+    assert m["words"] == 4  # Hello, world, More, words
+    assert m["characters"] > 0
+    assert m["tokens"] == (m["characters"] + 3) // 4
+    assert m["pages"] == m["characters"] / 6 / 250
 
 
 def test_create_node_section_chapter_scene_ordering(project: dict, settings: Settings):
@@ -204,17 +226,22 @@ def test_wal_and_checkpoint_recovery(project: dict, user_id: str):
         parent_checkpoint=None,
     )
 
+    body = "<p>The sky cracked open.</p><p>Vaelen drew his blade.</p>"
+    expected = compute_metrics(body)
     result = scenes.checkpoint(
         user_id,
         slug,
         scene_id,
-        body_html="<p>The sky cracked open.</p><p>Vaelen drew his blade.</p>",
+        body_html=body,
         title="The Ambush",
         git_commit=True,
         summary="first scene draft",
     )
     assert result["checkpoint_id"]
     assert result["git"]["committed"] is True
+    assert result["word_count"] == expected["words"]
+    assert result["character_count"] == expected["characters"]
+    assert result["token_count"] == expected["tokens"]
 
     wal.append_steps(
         user_id,
@@ -228,12 +255,55 @@ def test_wal_and_checkpoint_recovery(project: dict, user_id: str):
     assert "<p>The sky cracked open.</p>" in doc.body_html
     assert len(doc.recovery_steps) == 1
     assert doc.last_checkpoint_id == result["checkpoint_id"]
+    assert doc.meta["word_count"] == expected["words"]
+    assert doc.meta["character_count"] == expected["characters"]
+    assert doc.meta["token_count"] == expected["tokens"]
 
     html_path = Path(doc.html_path)
     text = html_path.read_text(encoding="utf-8")
     assert text.startswith("<!-- rq:scene")
     lines = [ln for ln in text.splitlines() if ln.startswith("<p>")]
     assert len(lines) == 2
+
+    # Tree exposes persisted counts after checkpoint
+    tree2 = load_manuscript_tree(slug)
+    scene2 = tree2.root.children[0].children[0].children[0]  # type: ignore[index]
+    assert scene2.word_count == expected["words"]  # type: ignore[union-attr]
+    assert scene2.character_count == expected["characters"]  # type: ignore[union-attr]
+
+
+def test_tree_backfills_missing_scene_counts(project: dict, settings: Settings):
+    slug = project["slug"]
+    tree = load_manuscript_tree(slug)
+    scene = tree.root.children[0].children[0].children[0]  # type: ignore[index]
+    scene_id = scene.id  # type: ignore[union-attr]
+    meta_path = Path(scene.meta_path)  # type: ignore[union-attr]
+    html_path = Path(scene.path)  # type: ignore[union-attr]
+
+    body = "<p>One two three four five.</p>"
+    html_path.write_text(
+        f'<!-- rq:scene id="{scene_id}" title="Opening" meta="{meta_path.name}" -->\n'
+        f"{body}\n",
+        encoding="utf-8",
+    )
+    # Sidecar without word/character counts (legacy)
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta.pop("word_count", None)
+    meta.pop("character_count", None)
+    meta.pop("token_count", None)
+    meta_path.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+
+    expected = compute_metrics(body)
+    reloaded = load_manuscript_tree(slug)
+    scene2 = reloaded.root.children[0].children[0].children[0]  # type: ignore[index]
+    assert scene2.word_count == expected["words"]  # type: ignore[union-attr]
+    assert scene2.character_count == expected["characters"]  # type: ignore[union-attr]
+
+    saved = json.loads(meta_path.read_text(encoding="utf-8"))
+    assert saved["word_count"] == expected["words"]
+    assert saved["character_count"] == expected["characters"]
+    assert saved["token_count"] == expected["tokens"]
+    del settings  # fixture used for projects_dir isolation
 
 
 def test_pretty_print_scene_html():

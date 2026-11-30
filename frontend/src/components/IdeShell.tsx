@@ -39,7 +39,12 @@ import { Inspector } from "@/components/Inspector/Inspector";
 import { StatusBar } from "@/components/StatusBar/StatusBar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
-import { computeMetrics, type TextMetrics } from "@/lib/metrics";
+import {
+  computeMetrics,
+  scopeStats,
+  type SceneCounts,
+  type TextMetrics,
+} from "@/lib/metrics";
 import { getTabId, patchAppSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { FileTabActions } from "@/components/Editor/EditorToolbar";
@@ -56,6 +61,19 @@ type Props = {
   onProjectMeta?: (meta: { slug: string; title: string }) => void;
 };
 
+type ManuscriptMetricsIndex = {
+  byScene: Map<string, SceneCounts>;
+  byChapter: Map<string, SceneCounts>;
+  manuscript: SceneCounts;
+  sceneChapter: Map<string, string>;
+};
+
+type SessionBaselines = {
+  scenes: Map<string, number>;
+  chapters: Map<string, number>;
+  manuscript: number;
+};
+
 function findFirstScene(node: TreeNode): string | null {
   if (node.type === "scene") return node.id;
   for (const child of node.children ?? []) {
@@ -63,6 +81,93 @@ function findFirstScene(node: TreeNode): string | null {
     if (found) return found;
   }
   return null;
+}
+
+function emptyCounts(): SceneCounts {
+  return { words: 0, characters: 0 };
+}
+
+function collectManuscriptMetrics(tree: TreeNode): ManuscriptMetricsIndex {
+  const byScene = new Map<string, SceneCounts>();
+  const byChapter = new Map<string, SceneCounts>();
+  const sceneChapter = new Map<string, string>();
+  const manuscript = emptyCounts();
+
+  for (const section of tree.children ?? []) {
+    if (section.type !== "section") continue;
+    for (const chapter of section.children ?? []) {
+      if (chapter.type !== "chapter") continue;
+      const chapterCounts = emptyCounts();
+      for (const scene of chapter.children ?? []) {
+        if (scene.type !== "scene") continue;
+        const counts: SceneCounts = {
+          words: scene.word_count ?? 0,
+          characters: scene.character_count ?? 0,
+        };
+        byScene.set(scene.id, counts);
+        sceneChapter.set(scene.id, chapter.id);
+        chapterCounts.words += counts.words;
+        chapterCounts.characters += counts.characters;
+      }
+      byChapter.set(chapter.id, chapterCounts);
+      manuscript.words += chapterCounts.words;
+      manuscript.characters += chapterCounts.characters;
+    }
+  }
+
+  return { byScene, byChapter, manuscript, sceneChapter };
+}
+
+function baselinesFromIndex(index: ManuscriptMetricsIndex): SessionBaselines {
+  const scenes = new Map<string, number>();
+  for (const [id, counts] of index.byScene) {
+    scenes.set(id, counts.words);
+  }
+  const chapters = new Map<string, number>();
+  for (const [id, counts] of index.byChapter) {
+    chapters.set(id, counts.words);
+  }
+  return {
+    scenes,
+    chapters,
+    manuscript: index.manuscript.words,
+  };
+}
+
+function sumScenesExcept(
+  byScene: Map<string, SceneCounts>,
+  sceneIds: Iterable<string>,
+  exceptId: string | null,
+  live: SceneCounts | null
+): SceneCounts {
+  const total = emptyCounts();
+  let includesExcept = false;
+  for (const id of sceneIds) {
+    if (id === exceptId) {
+      includesExcept = true;
+      continue;
+    }
+    const c = byScene.get(id);
+    if (!c) continue;
+    total.words += c.words;
+    total.characters += c.characters;
+  }
+  if (exceptId && live && includesExcept) {
+    total.words += live.words;
+    total.characters += live.characters;
+  }
+  return total;
+}
+
+function chapterSceneIds(
+  index: ManuscriptMetricsIndex,
+  chapterId: string
+): string[] {
+  const ids: string[] = [];
+  for (const [sceneId, chId] of index.sceneChapter) {
+    if (chId === chapterId) ids.push(sceneId);
+  }
+  return ids;
 }
 
 function updateSceneTitle(node: TreeNode, sceneId: string, title: string): TreeNode {
@@ -137,7 +242,13 @@ export function IdeShell({
     pages: 0,
     tokens: 0,
   });
-  const [baselineWords, setBaselineWords] = useState(0);
+  const [msIndex, setMsIndex] = useState<ManuscriptMetricsIndex>(() =>
+    collectManuscriptMetrics(openResult.tree.tree)
+  );
+  const [sessionBaselines, setSessionBaselines] = useState<SessionBaselines>(
+    () => baselinesFromIndex(collectManuscriptMetrics(openResult.tree.tree))
+  );
+  const baselinesCapturedRef = useRef(true);
   const [saving, setSaving] = useState(false);
   const [fileBusy, setFileBusy] = useState(false);
   const [loreCards, setLoreCards] = useState<LoreCard[]>([]);
@@ -251,7 +362,6 @@ export function IdeShell({
       dirtyRef.current = false;
       const m = computeMetrics(doc.body_html || "");
       setMetrics(m);
-      setBaselineWords(m.words);
     },
     [projectSlug]
   );
@@ -260,6 +370,71 @@ export function IdeShell({
     if (!sceneId) return;
     void loadScene(sceneId).catch(console.error);
   }, [sceneId, loadScene]);
+
+  // Keep manuscript count index in sync with binder tree; freeze session
+  // baselines only on the first IdeShell binder snapshot (already seeded).
+  useEffect(() => {
+    const next = collectManuscriptMetrics(tree);
+    setMsIndex(next);
+    if (!baselinesCapturedRef.current) {
+      baselinesCapturedRef.current = true;
+      setSessionBaselines(baselinesFromIndex(next));
+    }
+  }, [tree]);
+
+  const patchSceneCounts = useCallback(
+    (id: string, counts: SceneCounts) => {
+      setMsIndex((prev) => {
+        if (!prev.byScene.has(id) && !prev.sceneChapter.has(id)) {
+          // Matter / unknown scene — manuscript index unchanged
+          return prev;
+        }
+        const byScene = new Map(prev.byScene);
+        byScene.set(id, counts);
+        const chapterId = prev.sceneChapter.get(id);
+        const byChapter = new Map(prev.byChapter);
+        if (chapterId) {
+          const chapterTotal = emptyCounts();
+          for (const [sid, chId] of prev.sceneChapter) {
+            if (chId !== chapterId) continue;
+            const c = sid === id ? counts : byScene.get(sid) ?? emptyCounts();
+            chapterTotal.words += c.words;
+            chapterTotal.characters += c.characters;
+          }
+          byChapter.set(chapterId, chapterTotal);
+        }
+        const manuscript = emptyCounts();
+        for (const c of byScene.values()) {
+          manuscript.words += c.words;
+          manuscript.characters += c.characters;
+        }
+        return {
+          byScene,
+          byChapter,
+          manuscript,
+          sceneChapter: prev.sceneChapter,
+        };
+      });
+      setTree((prev) => {
+        const patchNode = (node: TreeNode): TreeNode => {
+          if (node.type === "scene" && node.id === id) {
+            return {
+              ...node,
+              word_count: counts.words,
+              character_count: counts.characters,
+            };
+          }
+          if (!node.children?.length) return node;
+          return {
+            ...node,
+            children: node.children.map(patchNode),
+          };
+        };
+        return patchNode(prev);
+      });
+    },
+    []
+  );
 
   const refreshBinder = useCallback(async () => {
     const [binder, trash] = await Promise.all([
@@ -372,21 +547,26 @@ export function IdeShell({
       if (!id || readOnly) return;
       setSaving(true);
       try {
-        const result = (await api.checkpoint(projectSlug, id, {
+        const result = await api.checkpoint(projectSlug, id, {
           body_html: htmlRef.current,
           title: scene?.meta.title,
           git_commit: Boolean(opts?.gitCommit),
           summary: opts?.gitCommit ? "manual save" : "auto checkpoint",
-        })) as { checkpoint_id?: string };
+        });
         if (result.checkpoint_id) {
           checkpointIdRef.current = result.checkpoint_id;
         }
+        const fallback = computeMetrics(htmlRef.current);
+        patchSceneCounts(id, {
+          words: result.word_count ?? fallback.words,
+          characters: result.character_count ?? fallback.characters,
+        });
         dirtyRef.current = false;
       } finally {
         setSaving(false);
       }
     },
-    [projectSlug, readOnly, scene?.meta.title]
+    [projectSlug, readOnly, scene?.meta.title, patchSceneCounts]
   );
 
   // 30s auto-checkpoint when dirty
@@ -878,7 +1058,55 @@ export function IdeShell({
     }
   }, [inspectorCollapsed]);
 
-  const sessionDelta = metrics.words - baselineWords;
+  const statusMetrics = useMemo(() => {
+    const live: SceneCounts = {
+      words: metrics.words,
+      characters: metrics.characters,
+    };
+    const openId = sceneId;
+    const chapterId = openId ? msIndex.sceneChapter.get(openId) ?? null : null;
+    const inManuscript = Boolean(openId && msIndex.byScene.has(openId));
+
+    const sceneScope = openId
+      ? {
+          ...scopeStats(
+            live,
+            sessionBaselines.scenes.get(openId) ?? live.words
+          ),
+          tokens: metrics.tokens,
+        }
+      : null;
+
+    let chapterScope = null;
+    if (chapterId) {
+      const chapterLive = sumScenesExcept(
+        msIndex.byScene,
+        chapterSceneIds(msIndex, chapterId),
+        inManuscript ? openId : null,
+        inManuscript ? live : null
+      );
+      const chapterBaseline =
+        sessionBaselines.chapters.get(chapterId) ?? chapterLive.words;
+      chapterScope = scopeStats(chapterLive, chapterBaseline);
+    }
+
+    const msLive = sumScenesExcept(
+      msIndex.byScene,
+      msIndex.byScene.keys(),
+      inManuscript ? openId : null,
+      inManuscript ? live : null
+    );
+    const manuscriptScope = scopeStats(
+      msLive,
+      sessionBaselines.manuscript
+    );
+
+    return {
+      scene: sceneScope,
+      chapter: chapterScope,
+      manuscript: manuscriptScope,
+    };
+  }, [metrics, sceneId, msIndex, sessionBaselines]);
 
   const defaultLayout = useMemo(() => {
     try {
@@ -1078,8 +1306,9 @@ export function IdeShell({
       </PanelGroup>
 
       <StatusBar
-        metrics={metrics}
-        sessionDelta={sessionDelta}
+        scene={statusMetrics.scene}
+        chapter={statusMetrics.chapter}
+        manuscript={statusMetrics.manuscript}
         sceneTitle={scene?.title ?? null}
         readOnly={readOnly}
         saving={saving}

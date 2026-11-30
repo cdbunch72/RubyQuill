@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -11,9 +12,15 @@ from typing import Any, Literal, Optional
 
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
+from app.fs.metrics import compute_metrics
 from app.fs.ops_wal import run_ops_tx
 from app.fs.paths import resolve_project
 from app.uuid7 import uuid7_str
+
+_HEADER_RE = re.compile(
+    r'<!--\s*rq:scene\s+id="([^"]+)"\s+title="([^"]*)"\s+meta="([^"]+)"\s*-->',
+    re.I,
+)
 
 
 FolderType = Literal[
@@ -46,6 +53,8 @@ class SceneNode:
     status: str
     path: str
     meta_path: str
+    word_count: int = 0
+    character_count: int = 0
 
 
 @dataclass
@@ -231,6 +240,12 @@ def _create_node_body(
         if kind == "scene":
             html_path = parent / f"{new_id}.html"
             meta_path = parent / f"{new_id}.json"
+            word_count = 0
+            character_count = 0
+            if meta_path.is_file():
+                existing = json.loads(meta_path.read_text(encoding="utf-8"))
+                word_count = int(existing.get("word_count") or 0)
+                character_count = int(existing.get("character_count") or 0)
             return {
                 "node": {
                     "id": new_id,
@@ -239,6 +254,8 @@ def _create_node_body(
                     "status": "draft",
                     "path": str(html_path),
                     "meta_path": str(meta_path),
+                    "word_count": word_count,
+                    "character_count": character_count,
                 },
                 "parent_order": order,
             }
@@ -321,6 +338,8 @@ def _create_node_body(
             "setting": None,
             "notes": "",
             "checkpoint_id": None,
+            "word_count": 0,
+            "character_count": 0,
             "token_count": 0,
             "created_at": _now_iso(),
             "updated_at": _now_iso(),
@@ -336,6 +355,8 @@ def _create_node_body(
             "status": "draft",
             "path": str(html_path),
             "meta_path": str(meta_path),
+            "word_count": 0,
+            "character_count": 0,
         }
 
     parent_meta["order"] = new_order
@@ -583,11 +604,16 @@ def _load_scenes(chapter_dir: Path, order: list[str]) -> list[SceneNode]:
             continue
         title = scene_id
         status = "draft"
+        meta: dict[str, Any] = {}
         if meta_path.is_file():
             with open(meta_path, encoding="utf-8") as fh:
                 meta = json.load(fh)
             title = meta.get("title", title)
             status = meta.get("status", status)
+
+        word_count, character_count = _resolve_scene_counts(
+            html_path, meta_path, meta
+        )
         nodes.append(
             SceneNode(
                 id=scene_id,
@@ -595,9 +621,49 @@ def _load_scenes(chapter_dir: Path, order: list[str]) -> list[SceneNode]:
                 status=status,
                 path=str(html_path),
                 meta_path=str(meta_path),
+                word_count=word_count,
+                character_count=character_count,
             )
         )
     return nodes
+
+
+def _scene_body_html(raw: str) -> str:
+    match = _HEADER_RE.search(raw)
+    if match:
+        return raw[match.end() :].lstrip("\n")
+    return raw
+
+
+def _resolve_scene_counts(
+    html_path: Path,
+    meta_path: Path,
+    meta: dict[str, Any],
+) -> tuple[int, int]:
+    """Return word/character counts, lazily backfilling sidecar when missing."""
+    has_words = "word_count" in meta
+    has_chars = "character_count" in meta
+    if has_words and has_chars:
+        return int(meta.get("word_count") or 0), int(meta.get("character_count") or 0)
+
+    raw = html_path.read_text(encoding="utf-8") if html_path.is_file() else ""
+    metrics = compute_metrics(_scene_body_html(raw))
+    word_count = metrics["words"]
+    character_count = metrics["characters"]
+    token_count = metrics["tokens"]
+
+    # Persist only when counts were missing so subsequent opens stay cheap.
+    if meta_path.is_file():
+        meta = dict(meta)
+        meta["word_count"] = word_count
+        meta["character_count"] = character_count
+        if "token_count" not in meta or not has_words:
+            meta["token_count"] = token_count
+        atomic_write_text(
+            meta_path,
+            json.dumps(meta, indent=2, ensure_ascii=False) + "\n",
+        )
+    return word_count, character_count
 
 
 def _read_folder(path: Path) -> dict[str, Any]:
@@ -619,6 +685,8 @@ def _node_to_dict(node: FolderNode | SceneNode) -> dict[str, Any]:
             "status": node.status,
             "path": node.path,
             "meta_path": node.meta_path,
+            "word_count": node.word_count,
+            "character_count": node.character_count,
         }
     return {
         "id": node.id,

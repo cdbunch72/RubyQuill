@@ -1,16 +1,42 @@
-import type { TextMetrics } from "@/lib/metrics";
+import type { ScopeStats } from "@/lib/metrics";
+
+type SceneScope = ScopeStats & { tokens: number };
 
 type Props = {
-  metrics: TextMetrics;
-  sessionDelta: number;
+  scene: SceneScope | null;
+  chapter: ScopeStats | null;
+  manuscript: ScopeStats;
   sceneTitle: string | null;
   readOnly: boolean;
   saving: boolean;
 };
 
+function fmtDelta(delta: number): string {
+  return `Δ ${delta >= 0 ? "+" : ""}${delta}`;
+}
+
+function ScopeGroup({
+  label,
+  stats,
+}: {
+  label: string;
+  stats: ScopeStats;
+}) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="text-ink-400">{label}</span>
+      <span>
+        {stats.words.toLocaleString()} w · ~{stats.pages.toFixed(1)}p ·{" "}
+        {fmtDelta(stats.delta)}
+      </span>
+    </span>
+  );
+}
+
 export function StatusBar({
-  metrics,
-  sessionDelta,
+  scene,
+  chapter,
+  manuscript,
   sceneTitle,
   readOnly,
   saving,
@@ -29,13 +55,14 @@ export function StatusBar({
         {saving && <span>Saving…</span>}
       </div>
       <div className="flex shrink-0 items-center gap-3 tabular-nums">
-        <span>{metrics.words} words</span>
-        <span>
-          Δ {sessionDelta >= 0 ? "+" : ""}
-          {sessionDelta}
-        </span>
-        <span>~{metrics.pages.toFixed(1)} pages</span>
-        <span>~{metrics.tokens} tokens</span>
+        {scene && (
+          <>
+            <ScopeGroup label="Scene" stats={scene} />
+            <span>~{scene.tokens} tok</span>
+          </>
+        )}
+        {chapter && <ScopeGroup label="Ch" stats={chapter} />}
+        <ScopeGroup label="MS" stats={manuscript} />
       </div>
     </footer>
   );

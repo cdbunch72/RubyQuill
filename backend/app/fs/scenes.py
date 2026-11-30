@@ -12,6 +12,7 @@ from typing import Any, Optional
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text, pretty_print_scene_html
 from app.fs.gitops import auto_commit
+from app.fs.metrics import compute_metrics
 from app.fs.tree import find_scene_paths
 from app.fs.wal import WalService
 from app.uuid7 import uuid7_str
@@ -101,9 +102,13 @@ class SceneService:
         )
         atomic_write_text(html_path, formatted)
 
+        metrics = compute_metrics(body_html)
         meta["title"] = scene_title
         meta["checkpoint_id"] = checkpoint_id
         meta["updated_at"] = _now_iso()
+        meta["word_count"] = metrics["words"]
+        meta["character_count"] = metrics["characters"]
+        meta["token_count"] = metrics["tokens"]
         atomic_write_text(
             meta_path,
             json.dumps(meta, indent=2, ensure_ascii=False) + "\n",
@@ -132,6 +137,9 @@ class SceneService:
             "checkpoint_id": checkpoint_id,
             "title": scene_title,
             "html_path": str(html_path),
+            "word_count": metrics["words"],
+            "character_count": metrics["characters"],
+            "token_count": metrics["tokens"],
             "wal": wal_entry,
             "git": commit_info,
         }

@@ -144,6 +144,8 @@ def create_project_layout(
             "setting": None,
             "notes": "",
             "checkpoint_id": None,
+            "word_count": 0,
+            "character_count": 0,
             "token_count": 0,
             "created_at": _now_iso(),
             "updated_at": _now_iso(),
