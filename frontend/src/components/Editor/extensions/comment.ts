@@ -11,6 +11,8 @@ declare module "@tiptap/core" {
 
 export const Comment = Mark.create({
   name: "comment",
+  // Above Bold/Italic (100) so comments wrap formatting marks in HTML.
+  priority: 1000,
 
   addAttributes() {
     return {

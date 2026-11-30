@@ -11,6 +11,8 @@ declare module "@tiptap/core" {
 
 export const CharacterStyle = Mark.create({
   name: "characterStyle",
+  // Above Bold/Italic (100) so char styles wrap formatting marks in HTML.
+  priority: 1000,
 
   addAttributes() {
     return {

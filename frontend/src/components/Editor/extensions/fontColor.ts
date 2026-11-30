@@ -25,6 +25,8 @@ function parseColorFromElement(element: HTMLElement): string | null {
 
 export const FontColor = Mark.create({
   name: "fontColor",
+  // Above Bold/Italic (100) so color wraps formatting marks in HTML.
+  priority: 1000,
 
   addAttributes() {
     return {

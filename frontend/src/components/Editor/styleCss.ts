@@ -75,27 +75,47 @@ function styleRule(selector: string, style: NamedStyle): string {
   return `${selector} { ${decls.join("; ")}; }`;
 }
 
+/** Italic-within-italic → roman (TipTap italic is <em>). */
+function romanEmRule(selector: string): string {
+  return `${selector} em { font-style: normal; }`;
+}
+
+function pushStyleRules(
+  rules: string[],
+  selector: string,
+  style: NamedStyle
+): void {
+  rules.push(styleRule(selector, style));
+  if (style.attrs?.italic === true) {
+    rules.push(romanEmRule(selector));
+  }
+}
+
 export function buildStylesheet(styles: CustomStyles | undefined): string {
   if (!styles) return "";
   const rules: string[] = [];
   for (const [id, style] of Object.entries(styles.paragraph || {})) {
-    rules.push(styleRule(`.prose-editor [data-rq-style="${id}"]`, style));
+    pushStyleRules(rules, `.prose-editor [data-rq-style="${id}"]`, style);
     if (id === "heading_1")
-      rules.push(styleRule(".prose-editor h1:not([data-rq-style])", style));
+      pushStyleRules(rules, ".prose-editor h1:not([data-rq-style])", style);
     if (id === "heading_2")
-      rules.push(styleRule(".prose-editor h2:not([data-rq-style])", style));
+      pushStyleRules(rules, ".prose-editor h2:not([data-rq-style])", style);
     if (id === "heading_3")
-      rules.push(styleRule(".prose-editor h3:not([data-rq-style])", style));
+      pushStyleRules(rules, ".prose-editor h3:not([data-rq-style])", style);
     if (id === "block_quote")
-      rules.push(
-        styleRule(".prose-editor blockquote:not([data-rq-style])", style)
+      pushStyleRules(
+        rules,
+        ".prose-editor blockquote:not([data-rq-style])",
+        style
       );
     if (id === "normal")
-      rules.push(styleRule(".prose-editor p:not([data-rq-style])", style));
+      pushStyleRules(rules, ".prose-editor p:not([data-rq-style])", style);
   }
   for (const [id, style] of Object.entries(styles.character || {})) {
-    rules.push(
-      styleRule(`.prose-editor [data-rq-char-style="${id}"]`, style)
+    pushStyleRules(
+      rules,
+      `.prose-editor [data-rq-char-style="${id}"]`,
+      style
     );
   }
   return rules.filter(Boolean).join("\n");
