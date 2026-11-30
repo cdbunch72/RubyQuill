@@ -710,86 +710,9 @@ export function Binder({
     return () => window.removeEventListener("keydown", onKey);
   }, [editing, handleDeleteSelection]);
 
-  const handleChapterDragEnd = async (
-    event: DragEndEvent,
-    section: TreeNode,
-    sectionPath: string
-  ) => {
+  const handleManuscriptDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
-    // #region agent log
-    {
-      const overId0 = over ? String(over.id) : null;
-      const src0 = chapterParentMap.get(String(active.id));
-      const tgt0 =
-        overId0?.startsWith("drop:")
-          ? chapterParentMap.get(overId0.slice(5))
-          : chapterParentMap.get(overId0 || "");
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
-        },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "pre-fix",
-          hypothesisId: "A",
-          location: "Binder.tsx:handleChapterDragEnd",
-          message: "chapter drag end",
-          data: {
-            sectionPath,
-            activeId: String(active.id),
-            overId: overId0,
-            sourceSection: src0?.sectionPath ?? null,
-            targetSection: tgt0?.sectionPath ?? null,
-            crossParent:
-              !!(src0 && tgt0 && src0.sectionPath !== tgt0.sectionPath),
-            mapSize: chapterParentMap.size,
-          },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-    }
-    // #endregion
-    if (!over || active.id === over.id) return;
-    const overId = String(over.id);
-    if (overId.startsWith("drop:")) {
-      const targetChapterId = overId.slice(5);
-      const target = chapterParentMap.get(targetChapterId);
-      const source = chapterParentMap.get(String(active.id));
-      if (target && source && target.sectionPath !== source.sectionPath) {
-        // #region agent log
-        fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Debug-Session-Id": "c80e2d",
-          },
-          body: JSON.stringify({
-            sessionId: "c80e2d",
-            runId: "pre-fix",
-            hypothesisId: "C",
-            location: "Binder.tsx:handleChapterDragEnd",
-            message: "chapter cross-parent move branch",
-            data: {
-              id: String(active.id),
-              from: source.sectionPath,
-              to: target.sectionPath,
-              afterId: targetChapterId,
-            },
-            timestamp: Date.now(),
-          }),
-        }).catch(() => {});
-        // #endregion
-        await onMoveNode({
-          kind: "chapter",
-          id: String(active.id),
-          fromParentRelpath: source.sectionPath,
-          toParentRelpath: target.sectionPath,
-          afterId: targetChapterId,
-        });
-        return;
-      }
+    if (!over) {
       // #region agent log
       fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
         method: "POST",
@@ -799,136 +722,155 @@ export function Binder({
         },
         body: JSON.stringify({
           sessionId: "c80e2d",
-          runId: "pre-fix",
-          hypothesisId: "B",
-          location: "Binder.tsx:handleChapterDragEnd",
-          message: "drop: hit but cross-parent skipped",
-          data: {
-            overId,
-            hasTarget: !!target,
-            hasSource: !!source,
-            sameParent: target && source && target.sectionPath === source.sectionPath,
-          },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-    }
-    const kids = (section.children ?? []).filter((c) => c.type === "chapter");
-    const ids = kids.map((k) => k.id);
-    const oldIndex = ids.indexOf(String(active.id));
-    const newIndex = ids.indexOf(overId);
-    if (oldIndex < 0 || newIndex < 0) {
-      // #region agent log
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
-        },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "pre-fix",
+          runId: "post-fix",
           hypothesisId: "A",
-          location: "Binder.tsx:handleChapterDragEnd",
-          message: "chapter reorder aborted (index miss)",
-          data: { oldIndex, newIndex, overId, ids },
+          location: "Binder.tsx:handleManuscriptDragEnd",
+          message: "drag end with no over",
+          data: { activeId: String(active.id) },
           timestamp: Date.now(),
         }),
       }).catch(() => {});
       // #endregion
       return;
     }
-    if (oldIndex === newIndex) return;
-    await onReorder(sectionPath, arrayMove(ids, oldIndex, newIndex));
-  };
-
-  const handleSceneDragEnd = async (
-    event: DragEndEvent,
-    chapter: TreeNode,
-    chapterPath: string
-  ) => {
-    const { active, over } = event;
+    const activeId = String(active.id);
+    const overRaw = String(over.id);
+    const overId = overRaw.startsWith("drop:") ? overRaw.slice(5) : overRaw;
     // #region agent log
-    {
-      const overId0 = over ? String(over.id) : null;
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
+    fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "c80e2d",
+      },
+      body: JSON.stringify({
+        sessionId: "c80e2d",
+        runId: "post-fix",
+        hypothesisId: "A",
+        location: "Binder.tsx:handleManuscriptDragEnd",
+        message: "manuscript drag end",
+        data: {
+          activeId,
+          overRaw,
+          overId,
+          activeIsChapter: chapterParentMap.has(activeId),
+          activeIsScene: sceneParentMap.has(activeId),
+          overIsChapter: chapterParentMap.has(overId),
+          overIsScene: sceneParentMap.has(overId),
         },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "pre-fix",
-          hypothesisId: "A",
-          location: "Binder.tsx:handleSceneDragEnd",
-          message: "scene drag end",
-          data: {
-            chapterPath,
-            activeId: String(active.id),
-            overId: overId0,
-            source: sceneParentMap.get(String(active.id)) ?? null,
-            isDropPrefixed: !!overId0?.startsWith("drop:"),
-            targetInSceneMap: overId0
-              ? !!sceneParentMap.get(
-                  overId0.startsWith("drop:") ? overId0.slice(5) : overId0
-                )
-              : false,
-            targetInChapterMap: overId0
-              ? !!chapterParentMap.get(
-                  overId0.startsWith("drop:") ? overId0.slice(5) : overId0
-                )
-              : false,
-          },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-    }
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
     // #endregion
-    if (!over || active.id === over.id) return;
-    const overId = String(over.id);
-    if (overId.startsWith("drop:")) {
-      const targetId = overId.slice(5);
-      const targetScene = sceneParentMap.get(targetId);
-      const targetChapter = chapterParentMap.get(targetId);
-      const source = sceneParentMap.get(String(active.id));
-      if (!source) return;
-      if (targetScene && targetScene.chapterPath !== source.chapterPath) {
+    if (activeId === overId) return;
+
+    if (chapterParentMap.has(activeId)) {
+      const source = chapterParentMap.get(activeId)!;
+      let targetSectionPath: string | null = null;
+      let afterId: string | null = null;
+      const overChapter = chapterParentMap.get(overId);
+      if (overChapter) {
+        targetSectionPath = overChapter.sectionPath;
+        afterId = overId;
+      } else {
+        const overScene = sceneParentMap.get(overId);
+        if (overScene) {
+          targetSectionPath = `manuscript/${overScene.sectionId}`;
+          afterId = overScene.chapterId;
+        }
+      }
+      if (targetSectionPath && targetSectionPath !== source.sectionPath) {
         // #region agent log
-        fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Debug-Session-Id": "c80e2d",
-          },
-          body: JSON.stringify({
-            sessionId: "c80e2d",
-            runId: "pre-fix",
-            hypothesisId: "C",
-            location: "Binder.tsx:handleSceneDragEnd",
-            message: "scene cross-parent via target scene",
-            data: {
-              id: String(active.id),
-              from: source.chapterPath,
-              to: targetScene.chapterPath,
-              afterId: targetId,
+        fetch(
+          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Debug-Session-Id": "c80e2d",
             },
-            timestamp: Date.now(),
-          }),
-        }).catch(() => {});
+            body: JSON.stringify({
+              sessionId: "c80e2d",
+              runId: "post-fix",
+              hypothesisId: "C",
+              location: "Binder.tsx:handleManuscriptDragEnd",
+              message: "chapter cross-parent move",
+              data: {
+                id: activeId,
+                from: source.sectionPath,
+                to: targetSectionPath,
+                afterId,
+              },
+              timestamp: Date.now(),
+            }),
+          }
+        ).catch(() => {});
         // #endregion
         await onMoveNode({
-          kind: "scene",
-          id: String(active.id),
-          fromParentRelpath: source.chapterPath,
-          toParentRelpath: targetScene.chapterPath,
-          afterId: targetId,
+          kind: "chapter",
+          id: activeId,
+          fromParentRelpath: source.sectionPath,
+          toParentRelpath: targetSectionPath,
+          afterId,
         });
         return;
       }
-      if (targetChapter) {
-        const toPath = `manuscript/${targetChapter.sectionId}/${targetId}`;
+      if (overChapter && overChapter.sectionPath === source.sectionPath) {
+        const section = sections.find((s) => s.id === source.sectionId);
+        if (!section) return;
+        const ids = (section.children ?? [])
+          .filter((c) => c.type === "chapter")
+          .map((c) => c.id);
+        const oldIndex = ids.indexOf(activeId);
+        const newIndex = ids.indexOf(overId);
+        if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
+        await onReorder(source.sectionPath, arrayMove(ids, oldIndex, newIndex));
+      }
+      return;
+    }
+
+    if (sceneParentMap.has(activeId)) {
+      const source = sceneParentMap.get(activeId)!;
+      const overScene = sceneParentMap.get(overId);
+      if (overScene && overScene.chapterPath !== source.chapterPath) {
+        // #region agent log
+        fetch(
+          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Debug-Session-Id": "c80e2d",
+            },
+            body: JSON.stringify({
+              sessionId: "c80e2d",
+              runId: "post-fix",
+              hypothesisId: "C",
+              location: "Binder.tsx:handleManuscriptDragEnd",
+              message: "scene cross-parent via scene",
+              data: {
+                id: activeId,
+                from: source.chapterPath,
+                to: overScene.chapterPath,
+                afterId: overId,
+              },
+              timestamp: Date.now(),
+            }),
+          }
+        ).catch(() => {});
+        // #endregion
+        await onMoveNode({
+          kind: "scene",
+          id: activeId,
+          fromParentRelpath: source.chapterPath,
+          toParentRelpath: overScene.chapterPath,
+          afterId: overId,
+        });
+        return;
+      }
+      const overChapter = chapterParentMap.get(overId);
+      if (overChapter) {
+        const toPath = `manuscript/${overChapter.sectionId}/${overId}`;
         if (toPath !== source.chapterPath) {
           // #region agent log
           fetch(
@@ -941,15 +883,11 @@ export function Binder({
               },
               body: JSON.stringify({
                 sessionId: "c80e2d",
-                runId: "pre-fix",
+                runId: "post-fix",
                 hypothesisId: "C",
-                location: "Binder.tsx:handleSceneDragEnd",
-                message: "scene cross-parent via target chapter",
-                data: {
-                  id: String(active.id),
-                  from: source.chapterPath,
-                  to: toPath,
-                },
+                location: "Binder.tsx:handleManuscriptDragEnd",
+                message: "scene cross-parent via chapter",
+                data: { id: activeId, from: source.chapterPath, to: toPath },
                 timestamp: Date.now(),
               }),
             }
@@ -957,7 +895,7 @@ export function Binder({
           // #endregion
           await onMoveNode({
             kind: "scene",
-            id: String(active.id),
+            id: activeId,
             fromParentRelpath: source.chapterPath,
             toParentRelpath: toPath,
             afterId: null,
@@ -965,33 +903,21 @@ export function Binder({
           return;
         }
       }
+      if (overScene && overScene.chapterPath === source.chapterPath) {
+        const section = sections.find((s) => s.id === source.sectionId);
+        const chapter = section?.children?.find(
+          (c) => c.type === "chapter" && c.id === source.chapterId
+        );
+        if (!chapter) return;
+        const ids = (chapter.children ?? [])
+          .filter((s) => s.type === "scene")
+          .map((s) => s.id);
+        const oldIndex = ids.indexOf(activeId);
+        const newIndex = ids.indexOf(overId);
+        if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
+        await onReorder(source.chapterPath, arrayMove(ids, oldIndex, newIndex));
+      }
     }
-    const kids = (chapter.children ?? []).filter((s) => s.type === "scene");
-    const ids = kids.map((k) => k.id);
-    const oldIndex = ids.indexOf(String(active.id));
-    const newIndex = ids.indexOf(overId);
-    if (oldIndex < 0 || newIndex < 0) {
-      // #region agent log
-      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "c80e2d",
-        },
-        body: JSON.stringify({
-          sessionId: "c80e2d",
-          runId: "pre-fix",
-          hypothesisId: "E",
-          location: "Binder.tsx:handleSceneDragEnd",
-          message: "scene reorder aborted (index miss — likely foreign over)",
-          data: { oldIndex, newIndex, overId, ids },
-          timestamp: Date.now(),
-        }),
-      }).catch(() => {});
-      // #endregion
-      return;
-    }
-    await onReorder(chapterPath, arrayMove(ids, oldIndex, newIndex));
   };
 
   const handleMatterSceneDragEnd = async (
@@ -1152,6 +1078,11 @@ export function Binder({
       </div>
       <ScrollArea className="flex-1">
         <div className="space-y-1 p-2">
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={(e) => void handleManuscriptDragEnd(e)}
+          >
           {sections.map((section) => {
             const sectionPath = `manuscript/${section.id}`;
             const sectionEditing = isEditing("section", section.id);
@@ -1277,13 +1208,6 @@ export function Binder({
                   </ContextMenu.Portal>
                 </ContextMenu.Root>
                 {isOpen(section.id) && (
-                  <DndContext
-                    sensors={sensors}
-                    collisionDetection={closestCenter}
-                    onDragEnd={(e) =>
-                      void handleChapterDragEnd(e, section, sectionPath)
-                    }
-                  >
                     <SortableContext
                       items={(section.children ?? [])
                         .filter((c) => c.type === "chapter")
@@ -1395,17 +1319,6 @@ export function Binder({
                                 }
                               />
                               {isOpen(chapter.id) && (
-                                <DndContext
-                                  sensors={sensors}
-                                  collisionDetection={closestCenter}
-                                  onDragEnd={(e) =>
-                                    void handleSceneDragEnd(
-                                      e,
-                                      chapter,
-                                      chapterPath
-                                    )
-                                  }
-                                >
                                   <SortableContext
                                     items={(chapter.children ?? [])
                                       .filter((s) => s.type === "scene")
@@ -1422,6 +1335,7 @@ export function Binder({
                                           label={scene.title}
                                           kind="scene"
                                           disabled={readOnly}
+                                          droppable
                                           icon={
                                             <FileText className="h-3.5 w-3.5" />
                                           }
@@ -1479,17 +1393,16 @@ export function Binder({
                                         />
                                       ))}
                                   </SortableContext>
-                                </DndContext>
                               )}
                             </div>
                           );
                         })}
                     </SortableContext>
-                  </DndContext>
                 )}
               </div>
             );
           })}
+          </DndContext>
 
           <div className="my-2 border-t border-ink-200" />
 

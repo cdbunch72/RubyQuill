@@ -697,7 +697,7 @@ export function IdeShell({
         },
         body: JSON.stringify({
           sessionId: "c80e2d",
-          runId: "pre-fix",
+          runId: "post-fix",
           hypothesisId: "D",
           location: "IdeShell.tsx:onMoveNode",
           message: "move API start",
@@ -726,7 +726,7 @@ export function IdeShell({
             },
             body: JSON.stringify({
               sessionId: "c80e2d",
-              runId: "pre-fix",
+              runId: "post-fix",
               hypothesisId: "D",
               location: "IdeShell.tsx:onMoveNode",
               message: "move API ok",
@@ -748,7 +748,7 @@ export function IdeShell({
             },
             body: JSON.stringify({
               sessionId: "c80e2d",
-              runId: "pre-fix",
+              runId: "post-fix",
               hypothesisId: "D",
               location: "IdeShell.tsx:onMoveNode",
               message: "move API failed",
