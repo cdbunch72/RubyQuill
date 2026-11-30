@@ -688,14 +688,78 @@ export function IdeShell({
   const onMoveNode = useCallback(
     async (req: MoveNodeRequest) => {
       if (readOnly) return;
-      await api.moveTreeNode(projectSlug, {
-        kind: req.kind,
-        id: req.id,
-        from_parent_relpath: req.fromParentRelpath,
-        to_parent_relpath: req.toParentRelpath,
-        after_id: req.afterId,
-      });
-      await refreshBinder();
+      // #region agent log
+      fetch("http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Debug-Session-Id": "c80e2d",
+        },
+        body: JSON.stringify({
+          sessionId: "c80e2d",
+          runId: "pre-fix",
+          hypothesisId: "D",
+          location: "IdeShell.tsx:onMoveNode",
+          message: "move API start",
+          data: { ...req },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
+      try {
+        await api.moveTreeNode(projectSlug, {
+          kind: req.kind,
+          id: req.id,
+          from_parent_relpath: req.fromParentRelpath,
+          to_parent_relpath: req.toParentRelpath,
+          after_id: req.afterId,
+        });
+        await refreshBinder();
+        // #region agent log
+        fetch(
+          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Debug-Session-Id": "c80e2d",
+            },
+            body: JSON.stringify({
+              sessionId: "c80e2d",
+              runId: "pre-fix",
+              hypothesisId: "D",
+              location: "IdeShell.tsx:onMoveNode",
+              message: "move API ok",
+              data: { id: req.id, kind: req.kind },
+              timestamp: Date.now(),
+            }),
+          }
+        ).catch(() => {});
+        // #endregion
+      } catch (err) {
+        // #region agent log
+        fetch(
+          "http://localhost:7500/ingest/ebec3013-9146-4db4-b3dc-f37ea8ddfbcf",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Debug-Session-Id": "c80e2d",
+            },
+            body: JSON.stringify({
+              sessionId: "c80e2d",
+              runId: "pre-fix",
+              hypothesisId: "D",
+              location: "IdeShell.tsx:onMoveNode",
+              message: "move API failed",
+              data: { err: String(err), req },
+              timestamp: Date.now(),
+            }),
+          }
+        ).catch(() => {});
+        // #endregion
+        throw err;
+      }
     },
     [projectSlug, readOnly, refreshBinder]
   );
