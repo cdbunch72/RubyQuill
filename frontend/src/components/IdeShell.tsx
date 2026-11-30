@@ -20,6 +20,7 @@ import type {
   LoreCard,
   LoreCategory,
   LoreContextHit,
+  ManuscriptTree,
   OpenProjectResult,
   ProjectFont,
   SceneDocument,
@@ -53,6 +54,10 @@ import type { FileTabActions } from "@/components/Editor/EditorToolbar";
 const LAYOUT_KEY = "rq.ide.layout";
 const COLLAPSE_KEY = "rq.ide.inspectorCollapsed";
 
+function lastSceneKey(slug: string): string {
+  return `rq.ide.lastScene.${slug}`;
+}
+
 type Props = {
   slug: string;
   title: string;
@@ -82,6 +87,39 @@ function findFirstScene(node: TreeNode): string | null {
     if (found) return found;
   }
   return null;
+}
+
+function sceneExistsInTree(node: TreeNode, id: string): boolean {
+  if (node.type === "scene" && node.id === id) return true;
+  for (const child of node.children ?? []) {
+    if (sceneExistsInTree(child, id)) return true;
+  }
+  return false;
+}
+
+function readLastScene(slug: string, manuscript: ManuscriptTree): string | null {
+  try {
+    const id = localStorage.getItem(lastSceneKey(slug));
+    if (!id) return null;
+    if (sceneExistsInTree(manuscript.tree, id)) return id;
+    if (manuscript.front_matter && sceneExistsInTree(manuscript.front_matter, id)) {
+      return id;
+    }
+    if (manuscript.back_matter && sceneExistsInTree(manuscript.back_matter, id)) {
+      return id;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastScene(slug: string, id: string): void {
+  try {
+    localStorage.setItem(lastSceneKey(slug), id);
+  } catch {
+    /* ignore quota / private mode */
+  }
 }
 
 function emptyCounts(): SceneCounts {
@@ -232,6 +270,7 @@ export function IdeShell({
   const [projectSlug, setProjectSlug] = useState(slug);
   const [projectTitle, setProjectTitle] = useState(title);
   const [sceneId, setSceneId] = useState<string | null>(() =>
+    readLastScene(slug, openResult.tree) ??
     findFirstScene(openResult.tree.tree)
   );
   const [scene, setScene] = useState<SceneDocument | null>(null);
@@ -286,6 +325,11 @@ export function IdeShell({
   useEffect(() => {
     sceneIdRef.current = sceneId;
   }, [sceneId]);
+
+  useEffect(() => {
+    if (!sceneId) return;
+    writeLastScene(projectSlug, sceneId);
+  }, [projectSlug, sceneId]);
   useEffect(() => {
     modeRef.current = mode;
   }, [mode]);
