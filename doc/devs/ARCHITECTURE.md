@@ -19,7 +19,7 @@ On-disk layouts and schemas: [`SPEC.md`](./SPEC.md). HTTP/WebSocket contracts: [
 | Layer | Stack | Owns |
 |-------|--------|------|
 | **Frontend SPA** | React 18 + TypeScript + Vite 8 + Tailwind; TipTap 3; shadcn/ui (Radix); `react-resizable-panels`; DnD binder | Editor UI, binder, inspector, metrics, WS/HTTP clients |
-| **Backend** | Python 3.12+ / FastAPI / WebSockets | All filesystem I/O, WAL, locks, Git, spellcheck, assets/fonts, (future) compile |
+| **Backend** | Python 3.12+ / FastAPI / WebSockets; Dulwich for Git checkpoints | All filesystem I/O, WAL, locks, Git, spellcheck, assets/fonts, (future) compile |
 | **Storage** | Flat HTML + JSON under configurable `projects_dir` | Canonical manuscript + Story Bible |
 
 **IDE layout:** Binder (~22%) | Editor (~50%) | Story Bible Inspector (~28%, collapsible via toolbar or `Ctrl+\`).
@@ -44,7 +44,7 @@ Lock file shape: [`SPEC.md`](./SPEC.md#8-lock-file-rqlock).
 2. **Atomic HTML checkpoints:** Every ~30s if dirty, on scene switch, or explicit Save — write `*.html.tmp`, fsync, atomic rename; append a checkpoint marker to the WAL.
 3. **Crash recovery (scenes):** On scene load, if trailing `"steps"` entries exist after the last checkpoint, replay via `Step.fromJSON` so keystrokes (and undo history) are not lost.
 4. **Ops WAL (structure):** Multi-step binder/trash/lore mutations append `intent`/`confirm` (or `abort`) lines to `_wal/ops.ndjson`. No duplicated trash metadata — FS is authoritative. On project open, incomplete intents are finished idempotently.
-5. **Git auto-commit:** Every `git_auto_commit` interval of active editing, on manual checkpoint, or clean project close: `git add -A && git commit` as `local_admin <local@rubyquill.org>`.
+5. **Git auto-commit (Dulwich):** Every `git_auto_commit` interval of active editing, on manual checkpoint, or clean project close: stage all and commit as `local_admin <local@rubyquill.org>` (no system `git` binary required).
 
 WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
 

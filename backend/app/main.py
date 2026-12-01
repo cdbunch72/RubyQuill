@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.api import (
@@ -18,6 +22,15 @@ from app.api import (
     ws,
 )
 from app.config import get_settings
+
+
+def _resolve_static_dir() -> Path | None:
+    raw = os.environ.get("RUBYQUILL_STATIC_DIR")
+    path = Path(raw).expanduser() if raw else Path(__file__).resolve().parent / "static"
+    if path.is_dir() and (path / "index.html").is_file():
+        return path
+    return None
+
 
 app = FastAPI(
     title="RubyQuill",
@@ -55,3 +68,13 @@ def me() -> dict[str, object]:
     from app.auth import get_current_user
 
     return {"user": get_current_user()}
+
+
+# Mount SPA last so /api and /ws keep precedence. Absent in pure-API dev.
+_static_dir = _resolve_static_dir()
+if _static_dir is not None:
+    app.mount(
+        "/",
+        StaticFiles(directory=str(_static_dir), html=True),
+        name="spa",
+    )

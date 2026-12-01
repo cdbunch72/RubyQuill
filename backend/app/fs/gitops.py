@@ -1,14 +1,17 @@
-"""Git auto-commit helpers for crash-proof project history."""
+"""Git auto-commit helpers for crash-proof project history (Dulwich)."""
 
 from __future__ import annotations
 
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from dulwich import porcelain
+
 from app.config import Settings, get_settings
 from app.fs.paths import resolve_project
+
+_AUTHOR_EMAIL = "local@rubyquill.org"
 
 
 @dataclass
@@ -16,6 +19,37 @@ class CommitResult:
     committed: bool
     message: str
     sha: Optional[str] = None
+
+
+def _identity(user_id: str) -> bytes:
+    return f"{user_id} <{_AUTHOR_EMAIL}>".encode("utf-8")
+
+
+def _is_dirty(status: porcelain.GitStatus) -> bool:
+    staged = status.staged
+    return bool(staged.get("add") or staged.get("delete") or staged.get("modify"))
+
+
+def init_project_repo(
+    root: Path,
+    *,
+    author_user_id: str = "local_admin",
+) -> str:
+    """Initialize a git repo, stage all files, and create the initial commit.
+
+    Returns the commit SHA (hex).
+    """
+    path = str(root)
+    porcelain.init(path)
+    porcelain.add(path)
+    identity = _identity(author_user_id)
+    sha = porcelain.commit(
+        path,
+        message=b"Initial RubyQuill project",
+        author=identity,
+        committer=identity,
+    )
+    return sha.decode("ascii")
 
 
 def auto_commit(
@@ -37,37 +71,18 @@ def commit_project(
     if not (root / ".git").exists():
         return CommitResult(committed=False, message="Not a git repository")
 
-    _run(["git", "add", "-A"], root)
-
-    status = _run(["git", "status", "--porcelain"], root)
-    if not status.stdout.strip():
+    path = str(root)
+    porcelain.add(path)
+    status = porcelain.status(path)
+    if not _is_dirty(status):
         return CommitResult(committed=False, message="Nothing to commit")
 
     msg = f"Auto-checkpoint: {summary}"
-    author = f"{author_user_id} <local@rubyquill.org>"
-    _run(
-        [
-            "git",
-            "-c",
-            f"user.name={author_user_id}",
-            "-c",
-            "user.email=local@rubyquill.org",
-            "commit",
-            f"--author={author}",
-            "-m",
-            msg,
-        ],
-        root,
+    identity = _identity(author_user_id)
+    sha = porcelain.commit(
+        path,
+        message=msg.encode("utf-8"),
+        author=identity,
+        committer=identity,
     )
-    sha = _run(["git", "rev-parse", "HEAD"], root).stdout.strip()
-    return CommitResult(committed=True, message=msg, sha=sha)
-
-
-def _run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        cmd,
-        cwd=cwd,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    return CommitResult(committed=True, message=msg, sha=sha.decode("ascii"))

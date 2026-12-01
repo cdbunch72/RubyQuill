@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
+from app.fs.gitops import init_project_repo
 from app.fs.lock import LockService
 from app.fs.paths import PROJECT_CONFIG_NAME, project_root, projects_root, title_to_slug
 from app.fs.styles import default_custom_styles, migrate_custom_styles
@@ -167,33 +167,12 @@ def create_project_layout(
     gitignore = "\n".join([".rq.lock", "*.html.tmp", "*.json.tmp", ".DS_Store", ""])
     atomic_write_text(root / ".gitignore", gitignore)
 
-    _git_init(root)
+    init_project_repo(root)
     return root
 
 
 def _write_json(path: Path, data: Any) -> None:
     atomic_write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-
-
-def _git_init(root: Path) -> None:
-    subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True)
-    subprocess.run(["git", "add", "-A"], cwd=root, check=True, capture_output=True)
-    subprocess.run(
-        [
-            "git",
-            "-c",
-            "user.name=local_admin",
-            "-c",
-            "user.email=local@rubyquill.org",
-            "commit",
-            "--author=local_admin <local@rubyquill.org>",
-            "-m",
-            "Initial RubyQuill project",
-        ],
-        cwd=root,
-        check=True,
-        capture_output=True,
-    )
 
 
 class ProjectService:

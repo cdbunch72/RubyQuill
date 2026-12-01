@@ -7,13 +7,14 @@ RubyQuill is a local story IDE: a Python FastAPI backend owns the filesystem, an
 | Tool | Version | Notes |
 |------|---------|--------|
 | **Python** | 3.12+ | 3.13+ preferred (`uuid.uuid7` is native; 3.12 uses a thin helper) |
-| **Node.js** | 20.19+ or 22.12+ | Required by Vite 8 (`frontend/package.json` `engines`) |
+| **Node.js** | 20.19+ or 22.12+ (26 OK) | Required by Vite 8 for local frontend (`frontend/package.json` `engines`) |
 | **npm** | (comes with Node) | Used for the frontend |
-| **Git** | any recent | Required — every project is a git repo with auto-checkpoints |
 
-Optional later:
+Optional:
 
+- **Git** (CLI) — not required to run RubyQuill; checkpoints use embedded [Dulwich](https://www.dulwich.io/). Install only if you want to inspect project repos from a shell.
 - **Pandoc** — manuscript export (`.docx` / `.odt` / `.epub`) in Milestone 4
+- **Podman** (or Docker) — single-container deploy via [`Containerfile`](./Containerfile)
 
 **Spellcheck (Milestone 3):** the backend uses [`spylls`](https://github.com/zverok/spylls) with its bundled `en_US` Hunspell dictionary (no system Hunspell install required). Project-specific words live in `_spell/project.dic`; character/location/lore names and aliases are accepted automatically.
 
@@ -126,10 +127,40 @@ Notes:
 ```bash
 cd frontend
 npm run build
+```
+
+Serve the SPA from FastAPI (same origin as `/api` and `/ws`):
+
+```bash
+# from repo root, with backend venv active
+cp -a frontend/dist backend/app/static
+cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir .
+```
+
+Or set `RUBYQUILL_STATIC_DIR` to any directory that contains `index.html` (Vite `dist/`). Without a static tree, the API runs alone and you use Vite as below.
+
+```bash
 npm run preview   # serves dist on :4173; still needs the backend on :8000
 ```
 
-CORS already allows `localhost` / `127.0.0.1` on ports **5173** and **4173**. LAN use through the Vite proxy does not need extra CORS origins.
+CORS already allows `localhost` / `127.0.0.1` on ports **5173** and **4173**. LAN use through the Vite proxy does not need extra CORS origins. Same-origin static serving needs no CORS.
+
+---
+
+## 2b. Podman / container (optional)
+
+Multi-stage build: `node:26-slim` compiles the frontend; `python:3.14-slim` runs uvicorn + Dulwich and serves the SPA on port **8000**.
+
+```bash
+podman build -t rubyquill -f Containerfile .
+podman run --rm -p 8000:8000 -v rubyquill-data:/data rubyquill
+```
+
+- App: http://127.0.0.1:8000  
+- API docs: http://127.0.0.1:8000/docs  
+- Persist `/data` for projects (`$XDG_DATA_HOME`) and config (`$XDG_CONFIG_HOME`)
+
+Docker works the same with `docker build` / `docker run` if you prefer.
 
 ---
 
@@ -202,8 +233,9 @@ Archives must contain `rq.project_config.json`. New backups carry a `RubyQuill-b
 | Frontend shows API / network errors | Backend not running or wrong port | Start uvicorn on `:8000`; confirm http://127.0.0.1:8000/api/health |
 | Blank page / failed dynamic import from another machine | Vite still localhost-only, or HMR host mismatch | Use `npm run dev -- --host`; open `http://<server-ip>:5173`; set `server.hmr.host` if needed (see [LAN access](#lan--remote-browser-access-optional)) |
 | Cannot reach :5173 from LAN | Firewall or wrong interface | Allow TCP 5173; confirm Vite printed a Network URL |
-| `git` / project create fails | Git not on `PATH` | Install Git and retry |
+| Project create / checkpoint fails with Dulwich error | Corrupt or non-git project dir | Delete the bad project folder under `projects_dir`, or inspect `.git` with a system Git install |
 | Port 5173 or 8000 in use | Another process bound | Stop the other process, or change Vite/uvicorn ports (update CORS if you change frontend origin) |
+| Container UI blank / only API works | Static assets missing from image | Rebuild with `Containerfile`; confirm `/app/static/index.html` exists in the image |
 | Stuck read-only | Another session holds the lock | Use **Force Acquire Lock**, wait for stale timeout, or delete `.rq.lock` only if you know no other writer is active |
 | Config / projects in unexpected places | `XDG_*` env vars | Check `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or set `projects_dir` in `config.toml` |
 | Spellcheck always empty / errors | `spylls` not installed | Re-run `pip install -r requirements.txt` in the backend venv |

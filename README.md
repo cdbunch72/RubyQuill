@@ -7,9 +7,11 @@ Local filesystem-first story IDE for drafting, worldbuilding, and manuscript exp
 - **Backend:** Python **3.12+** / FastAPI / WebSockets  
   (stdlib `uuid.uuid7()` arrives in 3.13 — a thin `app.uuid7` helper is used until then)
 - **Frontend:** React 18 + TypeScript + Vite 8 + TipTap 3 + Tailwind
+- **Checkpoints:** [Dulwich](https://www.dulwich.io/) (embedded Git; no system `git` required to run)
 - **Storage:** Flat HTML + JSON under a configurable `projects_dir` (default `$XDG_DATA_HOME/RubyQuill`)
 - **App config:** `$XDG_CONFIG_HOME/RubyQuill/config.toml`
 - **Spellcheck:** [`spylls`](https://github.com/zverok/spylls) (bundled `en_US` Hunspell dictionary) + per-project `_spell/project.dic`
+- **Container:** multi-stage [`Containerfile`](./Containerfile) (`node:26-slim` build → `python:3.14-slim` runtime)
 
 ## Quick start
 
