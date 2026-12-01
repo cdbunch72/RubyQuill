@@ -162,6 +162,26 @@ podman run --rm -p 8000:8000 -v rubyquill-data:/data rubyquill
 
 Docker works the same with `docker build` / `docker run` if you prefer.
 
+### Prebuilt images (GHCR)
+
+Images are published to `ghcr.io/cdbunch72/rubyquill`:
+
+| Tag | When |
+|-----|------|
+| `edge` | Manual **Container edge** workflow (`workflow_dispatch`) |
+| `devel` + `VERSION` | GitHub **prerelease** (tag `v0.1.0` → image `0.1.0`) |
+| `latest` + `VERSION` | GitHub **release** (same version tagging) |
+
+```bash
+podman pull ghcr.io/cdbunch72/rubyquill:latest
+podman run --rm -p 8000:8000 -v rubyquill-data:/data ghcr.io/cdbunch72/rubyquill:latest
+```
+
+- **Edge:** Actions → **Container edge** → Run workflow  
+- **Release:** create a GitHub Release (check *Set as a pre-release* for `devel`); the **Container release** workflow publishes automatically  
+
+After the first push, set the GHCR package visibility to public (or grant pull access) under the repo’s **Packages** settings if anonymous pulls fail.
+
 ---
 
 ## 3. Configuration
