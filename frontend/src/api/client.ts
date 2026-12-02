@@ -457,6 +457,7 @@ export const api = {
       project_fonts?: ProjectFont[];
       footnote_placement?: string;
       footnote_marker_style?: "ordinal" | "symbol" | "id";
+      export_font_colors?: boolean;
       title?: string;
     }
   ) =>

@@ -22,6 +22,7 @@ DEFAULT_PROJECT = {
     "footnote_placement": "end-of-chapter",
     "footnote_marker_style": "ordinal",
     "compile_targets": ["docx", "odt", "html", "epub"],
+    "export_font_colors": False,
     "custom_styles": default_custom_styles(),
     "project_fonts": [],
     "lore_bfs": {"max_depth": 2, "max_token_budget": 4000},
@@ -223,6 +224,9 @@ class ProjectService:
         if marker not in ("ordinal", "symbol", "id"):
             data["footnote_marker_style"] = "ordinal"
             dirty = True
+        if not isinstance(data.get("export_font_colors"), bool):
+            data["export_font_colors"] = False
+            dirty = True
         # Ensure fonts dir exists for older projects
         fonts = root / "assets" / "fonts"
         if not fonts.is_dir():
@@ -240,6 +244,7 @@ class ProjectService:
             "footnote_placement",
             "footnote_marker_style",
             "compile_targets",
+            "export_font_colors",
             "lore_bfs",
             "author",
             "title",

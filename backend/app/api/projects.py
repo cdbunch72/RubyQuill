@@ -112,6 +112,7 @@ class ProjectConfigPatch(BaseModel):
     footnote_placement: Optional[str] = None
     footnote_marker_style: Optional[Literal["ordinal", "symbol", "id"]] = None
     compile_targets: Optional[list[str]] = None
+    export_font_colors: Optional[bool] = None
     lore_bfs: Optional[dict[str, Any]] = None
     author: Optional[str] = None
     title: Optional[str] = Field(default=None, min_length=1)

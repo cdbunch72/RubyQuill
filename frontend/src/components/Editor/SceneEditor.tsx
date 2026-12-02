@@ -41,7 +41,11 @@ import { LoreHoverOverlay } from "./LoreHoverOverlay";
 import { EditorToolbar, type FileTabActions } from "./EditorToolbar";
 import { ManageStylesDialog } from "./ManageStylesDialog";
 import { AssetPicker } from "./AssetPicker";
-import { buildStylesheet } from "./styleCss";
+import {
+  buildCustomFontColorCss,
+  buildStylesheet,
+  collectCustomFontColors,
+} from "./styleCss";
 import { replayWalSteps } from "@/lib/walReplay";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -89,6 +93,7 @@ export function SceneEditor({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [styles, setStyles] = useState<CustomStyles | undefined>(customStyles);
   const [fonts, setFonts] = useState<ProjectFont[]>(projectFonts);
+  const [docVersion, setDocVersion] = useState(0);
 
   useEffect(() => {
     pendingRecovery.current = recoverySteps;
@@ -148,8 +153,9 @@ export function SceneEditor({
       },
     },
     onTransaction: ({ editor: ed, transaction }) => {
-      if (applyingExternal.current) return;
       if (!transaction.docChanged) return;
+      setDocVersion((v) => v + 1);
+      if (applyingExternal.current) return;
       const steps = transaction.steps.map((s) => s.toJSON());
       if (steps.length) onSteps(steps);
       const next = ed.getHTML();
@@ -219,6 +225,12 @@ export function SceneEditor({
   }, [editable, onSave]);
 
   const styleCss = useMemo(() => buildStylesheet(styles), [styles]);
+  const customColorCss = useMemo(() => {
+    if (!editor) return "";
+    return buildCustomFontColorCss(collectCustomFontColors(editor));
+    // Recompute when marks change (docVersion) or editor mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor, docVersion]);
   const projectFontCss = useMemo(() => {
     if (!projectSlug || !fonts.length) return "";
     return projectFontFaceCss(encodeSlug(projectSlug), fonts);
@@ -236,6 +248,7 @@ export function SceneEditor({
     >
       <div className="flex h-full flex-col bg-paper">
         <style>{styleCss}</style>
+        {customColorCss ? <style>{customColorCss}</style> : null}
         {projectFontCss ? <style>{projectFontCss}</style> : null}
         {projectSlug && (
           <EditorToolbar

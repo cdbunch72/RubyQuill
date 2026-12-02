@@ -60,6 +60,8 @@ export type ProjectConfig = {
   author?: string;
   footnote_placement?: string;
   footnote_marker_style?: FootnoteMarkerStyle;
+  /** When true, docx/odt/epub include font colors (HTML always does). */
+  export_font_colors?: boolean;
   custom_styles?: CustomStyles;
   project_fonts?: ProjectFont[];
   [key: string]: unknown;

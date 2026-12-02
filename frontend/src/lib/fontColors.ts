@@ -26,7 +26,21 @@ export const NAMED_FONT_COLOR_LABELS: Record<NamedFontColor, string> = {
   grey: "Grey",
 };
 
+/** Light-theme / print hexes (cream or white paper). */
+export const PRINT_NAMED_FONT_COLORS: Record<NamedFontColor, string> = {
+  red: "#b42318",
+  green: "#166534",
+  blue: "#1d4ed8",
+  yellow: "#a16207",
+  orange: "#c2410c",
+  purple: "#6d28d9",
+  brown: "#78350f",
+  grey: "#4b5563",
+};
+
 const HEX_RE = /^#([0-9a-fA-F]{6})$/;
+const THEME_CLASS_RE = /^theme_([a-z]+)$/;
+const CUSTOM_CLASS_RE = /^custom_color_([0-9a-f]{6})$/;
 
 export function isNamedFontColor(v: unknown): v is NamedFontColor {
   return (
@@ -67,6 +81,29 @@ export function normalizeFontColor(v: unknown): FontColorValue | null {
 
 export function fontColorCssVar(token: NamedFontColor): string {
   return `var(--rq-fg-${token})`;
+}
+
+/** CSS class for a normalized font color value. */
+export function fontColorClass(value: FontColorValue): string | null {
+  const normalized = normalizeFontColor(value);
+  if (!normalized) return null;
+  if (isNamedFontColor(normalized)) return `theme_${normalized}`;
+  if (isCustomHex(normalized)) return `custom_color_${normalized.slice(1)}`;
+  return null;
+}
+
+/** Parse a single class token (or space-separated class list) to a color value. */
+export function parseFontColorClass(
+  className: string | null | undefined
+): FontColorValue | null {
+  if (!className) return null;
+  for (const token of className.trim().split(/\s+/)) {
+    const theme = token.match(THEME_CLASS_RE);
+    if (theme && isNamedFontColor(theme[1])) return theme[1];
+    const custom = token.match(CUSTOM_CLASS_RE);
+    if (custom) return `#${custom[1]}`;
+  }
+  return null;
 }
 
 /** Swatch preview color for the picker button (uses CSS var for named). */

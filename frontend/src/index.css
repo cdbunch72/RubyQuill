@@ -96,29 +96,29 @@ body {
   margin: 0 0 0.85em;
 }
 
-/* Semantic font-color marks */
-.prose-editor [data-rq-color="red"] {
+/* Semantic font-color marks (theme_* classes; remapped via --rq-fg-*) */
+.prose-editor .theme_red {
   color: var(--rq-fg-red);
 }
-.prose-editor [data-rq-color="green"] {
+.prose-editor .theme_green {
   color: var(--rq-fg-green);
 }
-.prose-editor [data-rq-color="blue"] {
+.prose-editor .theme_blue {
   color: var(--rq-fg-blue);
 }
-.prose-editor [data-rq-color="yellow"] {
+.prose-editor .theme_yellow {
   color: var(--rq-fg-yellow);
 }
-.prose-editor [data-rq-color="orange"] {
+.prose-editor .theme_orange {
   color: var(--rq-fg-orange);
 }
-.prose-editor [data-rq-color="purple"] {
+.prose-editor .theme_purple {
   color: var(--rq-fg-purple);
 }
-.prose-editor [data-rq-color="brown"] {
+.prose-editor .theme_brown {
   color: var(--rq-fg-brown);
 }
-.prose-editor [data-rq-color="grey"] {
+.prose-editor .theme_grey {
   color: var(--rq-fg-grey);
 }
 

@@ -1,3 +1,4 @@
+import type { Editor } from "@tiptap/core";
 import type { CustomStyles, NamedStyle, StyleAttrs } from "@/api/types";
 import {
   fontColorCssVar,
@@ -119,4 +120,30 @@ export function buildStylesheet(styles: CustomStyles | undefined): string {
     );
   }
   return rules.filter(Boolean).join("\n");
+}
+
+/** Unique custom #rrggbb values from fontColor marks in the editor doc. */
+export function collectCustomFontColors(editor: Editor): string[] {
+  const hexes = new Set<string>();
+  editor.state.doc.descendants((node) => {
+    for (const mark of node.marks) {
+      if (mark.type.name !== "fontColor") continue;
+      const value = normalizeFontColor(mark.attrs.value);
+      if (value && isCustomHex(value)) hexes.add(value);
+    }
+  });
+  return [...hexes].sort();
+}
+
+/** Color-only rules for ad-hoc custom_color_<hex> classes. */
+export function buildCustomFontColorCss(hexes: string[]): string {
+  const rules: string[] = [];
+  for (const hex of hexes) {
+    const color = normalizeFontColor(hex);
+    if (!color || !isCustomHex(color)) continue;
+    rules.push(
+      `.prose-editor .custom_color_${color.slice(1)} { color: ${color}; }`
+    );
+  }
+  return rules.join("\n");
 }

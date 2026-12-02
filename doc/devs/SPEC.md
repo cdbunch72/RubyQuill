@@ -103,16 +103,19 @@ API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config
    ```
    Block elements (`<p>`, `<blockquote>`, `<hr>`, `<aside>`, footnotes `<div>`) **must** be serialized one per line on save so `git diff` operates cleanly at the paragraph level. Inside `<div data-rq-footnotes>`, each `<aside>` is one line.
 3. **Named styles in HTML:** `<p data-rq-style="normal">…</p>`, `<span data-rq-char-style="emphasis">…</span>`.
-4. **Lists:** `data-rq-list-style` on `<ul>` / `<ol>` (`disc|circle|square|dash|none` or ordered variants).
-5. **Scene breaks:** `<hr data-rq-break="none|minor|major">`.
-6. **Footnotes:** Inline ref `<sup data-rq-fn-ref="<id>"><a href="#fn-<id>" role="doc-noteref">[<id>]</a></sup>` plus an optional scene-end container (omitted when empty):
+4. **Ad-hoc font color:** color-only classes on spans — no inline `style`, no `data-rq-color`:
+   - Named (theme-remapped in the editor): `<span class="theme_red">…</span>` (`red|green|blue|yellow|orange|purple|brown|grey`).
+   - Custom hex: `<span class="custom_color_a1b2c3">…</span>` (six lowercase hex digits, no `#`).
+5. **Lists:** `data-rq-list-style` on `<ul>` / `<ol>` (`disc|circle|square|dash|none` or ordered variants).
+6. **Scene breaks:** `<hr data-rq-break="none|minor|major">`.
+7. **Footnotes:** Inline ref `<sup data-rq-fn-ref="<id>"><a href="#fn-<id>" role="doc-noteref">[<id>]</a></sup>` plus an optional scene-end container (omitted when empty):
    ```html
    <div class="rq-footnotes" data-rq-footnotes="true">
    <aside id="fn-1" data-rq-fn-id="1" role="doc-footnote"><p>…</p></aside>
    </div>
    ```
    Ids are user-assignable slugs matching `[A-Za-z0-9_-]+` (default next integer). Multiple refs may share one id. Deleting the last ref removes its aside (no orphans).
-7. **Comments:** `<mark data-rq-comment="...">`.
+8. **Comments:** `<mark data-rq-comment="...">`.
 
 ---
 
@@ -159,11 +162,29 @@ Default seed on project create:
   "footnote_placement": "end-of-chapter",
   "footnote_marker_style": "ordinal",
   "compile_targets": ["docx", "odt", "html", "epub"],
+  "export_font_colors": false,
   "custom_styles": { },
   "project_fonts": [],
   "lore_bfs": { "max_depth": 2, "max_token_budget": 4000 }
 }
 ```
+
+### `export_font_colors`
+
+Default `false`. Controls whether **docx / odt / epub** include font colors at compile (Milestone 4). **HTML always includes** color-only CSS for used `theme_*` / `custom_color_*` classes and for `attrs.color` on named styles.
+
+Print / export palette for named tokens (light paper; same as editor light theme):
+
+| Token | Hex |
+|-------|-----|
+| red | `#b42318` |
+| green | `#166534` |
+| blue | `#1d4ed8` |
+| yellow | `#a16207` |
+| orange | `#c2410c` |
+| purple | `#6d28d9` |
+| brown | `#78350f` |
+| grey | `#4b5563` |
 
 ### `custom_styles`
 

@@ -1,7 +1,8 @@
 import { Mark, mergeAttributes } from "@tiptap/core";
 import {
-  isNamedFontColor,
+  fontColorClass,
   normalizeFontColor,
+  parseFontColorClass,
   type FontColorValue,
 } from "@/lib/fontColors";
 
@@ -14,15 +15,6 @@ declare module "@tiptap/core" {
   }
 }
 
-function parseColorFromElement(element: HTMLElement): string | null {
-  const attr = element.getAttribute("data-rq-color");
-  if (attr && isNamedFontColor(attr)) return attr;
-  const styleColor = element.style?.color;
-  if (styleColor) return normalizeFontColor(styleColor);
-  if (attr === "custom") return normalizeFontColor(styleColor);
-  return null;
-}
-
 export const FontColor = Mark.create({
   name: "fontColor",
   // Above Bold/Italic (100) so color wraps formatting marks in HTML.
@@ -32,32 +24,28 @@ export const FontColor = Mark.create({
     return {
       value: {
         default: null as string | null,
-        parseHTML: (element) => parseColorFromElement(element as HTMLElement),
+        parseHTML: (element) =>
+          parseFontColorClass((element as HTMLElement).getAttribute("class")) ??
+          normalizeFontColor((element as HTMLElement).style?.color),
         renderHTML: (attributes) => {
           const value = normalizeFontColor(attributes.value);
           if (!value) return {};
-          if (isNamedFontColor(value)) {
-            return { "data-rq-color": value };
-          }
-          return {
-            "data-rq-color": "custom",
-            style: `color: ${value}`,
-          };
+          const cls = fontColorClass(value);
+          return cls ? { class: cls } : {};
         },
       },
     };
   },
 
   parseHTML() {
+    const fromClassSpan = (el: HTMLElement | string) => {
+      if (!(el instanceof HTMLElement)) return false;
+      const value = parseFontColorClass(el.getAttribute("class"));
+      return value ? { value } : false;
+    };
     return [
-      {
-        tag: "span[data-rq-color]",
-        getAttrs: (el) => {
-          if (!(el instanceof HTMLElement)) return false;
-          const value = parseColorFromElement(el);
-          return value ? { value } : false;
-        },
-      },
+      { tag: 'span[class*="theme_"]', getAttrs: fromClassSpan },
+      { tag: 'span[class*="custom_color_"]', getAttrs: fromClassSpan },
       {
         style: "color",
         getAttrs: (value) => {
@@ -70,11 +58,7 @@ export const FontColor = Mark.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return [
-      "span",
-      mergeAttributes(HTMLAttributes, { class: "rq-font-color" }),
-      0,
-    ];
+    return ["span", mergeAttributes(HTMLAttributes), 0];
   },
 
   addCommands() {

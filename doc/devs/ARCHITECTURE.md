@@ -61,6 +61,7 @@ WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
 ### Named styles & fonts
 
 - Paragraph/character styles in `custom_styles` (SPEC). Milestone 4 consumes `export` maps — no second style model.
+- **Ad-hoc font color** is not a second style model: spans use `theme_<name>` / `custom_color_<6hex>` classes only. The editor remaps named tokens via `--rq-fg-*`; compile uses the light/print hex table in SPEC.
 - **Core fonts (bundled WOFF2, 10):** Source Serif 4, Libre Baskerville, EB Garamond, Crimson Pro, Source Sans 3, IBM Plex Sans, Open Sans, Source Code Pro, IBM Plex Mono, Noto Emoji. Default Normal: **Source Serif 4**. No OS/system fonts in the picker.
 - **Project fonts:** Google Fonts → WOFF2 under `assets/fonts/` + `project_fonts` entries. Picker = core ∪ project-added. App chrome uses bundled Plex Sans + Source Serif (no CDN).
 
@@ -101,6 +102,13 @@ Single-pass counter (strip tags/comments/annotations, unescape entities, em-dash
 3. Transform scene breaks, chapter headers, drop-caps, footnotes, image variants (`color` / `greyscale` / `bw`).
 4. Combined HTML → Pandoc for `.docx` / `.odt` / `.epub`.
 
+### Font colors at compile
+
+- Scan used `theme_*` / `custom_color_*` classes (and named-style `attrs.color`).
+- **HTML (always):** emit color-only CSS — `.theme_red { color: #b42318; }`, `.custom_color_a1b2c3 { color: #a1b2c3; }` (print palette from SPEC). EPUB follows the same stylesheet path when color is included.
+- **docx / odt / epub:** include color only when `export_font_colors` is `true`. Then synthesize **compile-time** character styles (`Theme Red`, `Custom Color A1B2C3`) with `attrs.color` + export/`custom-style` names for Pandoc or a Lua filter / reference-doc inject. Do **not** write these into `custom_styles` or Manage Styles.
+- When `export_font_colors` is `false`: strip or ignore ad-hoc color classes (and omit `attrs.color` from named-style export CSS) so color does not leak into office/EPUB output.
+
 ---
 
 ## 8. Future hooks
@@ -118,4 +126,4 @@ Single-pass counter (strip tags/comments/annotations, unescape entities, em-dash
 | **2** | Done | 3-pane IDE, DnD binder, live metrics, custom nodes (breaks, footnotes, comments) |
 | **2.5** | Done | Toolbar + bubble menu; named styles + export maps; core + Google fonts; lists; tables; asset picker; figure+caption |
 | **3** | Done | Story Bible CRUD, lore highlighting + HoverCards, BFS context, Hunspell (`spylls`) + project dictionary |
-| **4** | Planned | Jinja/Liquid pass, auto-glossary, front/backmatter variations, Pandoc compile (style/font export maps; image variants), polished backup/restore UX |
+| **4** | Planned | Jinja/Liquid pass, auto-glossary, front/backmatter variations, Pandoc compile (style/font export maps; `export_font_colors` + implicit color styles; image variants), polished backup/restore UX |
