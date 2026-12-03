@@ -41,6 +41,9 @@ def test_new_project_has_builtin_styles(settings: Settings, monkeypatch) -> None
     assert styles["character"]["emphasis"]["export"]["html_tag"] == "span"
     assert "emphasis" in styles["character"]
     assert project["project_fonts"] == []
+    assert project["compile_targets"] == ["html", "docx", "epub"]
+    assert "odt" not in project["compile_targets"]
+    assert project["html_profile"] == "book"
 
 
 def test_patch_custom_styles(settings: Settings, monkeypatch) -> None:

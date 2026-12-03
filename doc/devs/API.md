@@ -52,8 +52,11 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | DELETE | `/api/projects/{slug}?confirm=true` | Delete project tree; requires `confirm=true` |
 | POST | `/api/projects/restore` | Multipart: `file` (`.zip` or legacy `.rquill`), form `confirm_overwrite`, optional `new_title`. Requires `rq.project_config.json`; zip comment must be `RubyQuill-backup;…` or empty (legacy). Wrong comment / missing config → validation error; existing slug without confirm → **409** |
 | GET | `/api/projects/{slug}/backup` | Download `{slug}-YYYY-MM-DD.zip` (excludes `.rq.lock`; comment `RubyQuill-backup;v1`; includes recovery kit) |
-| GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`custom_styles`, `project_fonts`, `lore_bfs`, `compile_targets`, `export_font_colors`, …) |
+| GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`custom_styles`, `project_fonts`, `lore_bfs`, `compile_targets`, `export_font_colors`, `html_profile`, `content_note`, `copyright`, `imprint_*`, …) |
 | POST | `/api/projects/{slug}/git/commit` | Manual git checkpoint (`{ "summary" }`) |
+| POST | `/api/projects/{slug}/compile` | Start HTML compile job `{ "targets": ["html"], "profile?": "book" }` → **202-shaped** `{ job_id, job }` (**409** if busy) |
+| GET | `/api/projects/{slug}/compile/{job_id}` | Job status (`queued` / `running` / `done` / `error`) |
+| GET | `/api/projects/{slug}/compile/{job_id}/download` | Download HTML site zip when `done` |
 
 ### Open & lock
 
@@ -157,7 +160,8 @@ JSON messages:
 {"type": "heartbeat_ack", ...}
 {"type": "wal_ack", ...}
 {"type": "checkpoint_ack", ...}
+{"type": "compile_progress", "job_id": "...", "status": "running|done|error", "percent": 0, "message": "..."}
 {"type": "error", "message": "..."}
 ```
 
-Prefer WS for live editing; REST scene WAL/checkpoint endpoints remain available for non-streaming clients and recovery paths.
+Prefer WS for live editing; REST scene WAL/checkpoint endpoints remain available for non-streaming clients and recovery paths. Compile UI may poll `GET …/compile/{job_id}` as a fallback.

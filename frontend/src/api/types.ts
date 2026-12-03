@@ -60,11 +60,33 @@ export type ProjectConfig = {
   author?: string;
   footnote_placement?: string;
   footnote_marker_style?: FootnoteMarkerStyle;
-  /** When true, docx/odt/epub include font colors (HTML always does). */
+  /** When true, docx/epub include font colors (HTML always does). */
   export_font_colors?: boolean;
+  html_profile?: "book" | "blog";
+  content_note?: string;
+  copyright?: string;
+  imprint_name?: string;
+  imprint_logo?: string | null;
+  compile_targets?: string[];
   custom_styles?: CustomStyles;
   project_fonts?: ProjectFont[];
+  path?: string;
   [key: string]: unknown;
+};
+
+export type CompileJob = {
+  id: string;
+  project_slug: string;
+  targets: string[];
+  profile: string;
+  status: "queued" | "running" | "done" | "error" | string;
+  percent: number;
+  message: string;
+  artifact_name?: string | null;
+  artifact_path?: string | null;
+  error?: string | null;
+  created_at?: string;
+  updated_at?: string;
 };
 
 export type AssetImage = {

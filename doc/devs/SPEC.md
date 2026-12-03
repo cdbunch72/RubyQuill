@@ -87,9 +87,13 @@ API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config
 ├── back_matter/
 │   ├── default/                    # `_folder.json` + flat scene `.html`/`.json`
 │   └── variations/
-└── assets/
-    ├── images/
-    └── fonts/                      # Project-added Google Fonts (WOFF2)
+├── assets/
+│   ├── images/
+│   └── fonts/                      # Project-added Google Fonts (WOFF2)
+├── export/
+│   └── templates/
+│       └── book/                   # Editable HTML book pack (seeded from stock)
+└── _exports/                       # Compile jobs + zip artifacts (gitignored)
 ```
 
 ---
@@ -161,17 +165,34 @@ Default seed on project create:
   "updated_at": "<iso8601>",
   "footnote_placement": "end-of-chapter",
   "footnote_marker_style": "ordinal",
-  "compile_targets": ["docx", "odt", "html", "epub"],
+  "compile_targets": ["html", "docx", "epub"],
   "export_font_colors": false,
+  "html_profile": "book",
+  "content_note": "",
+  "copyright": "",
+  "imprint_name": "",
+  "imprint_logo": null,
   "custom_styles": { },
   "project_fonts": [],
   "lore_bfs": { "max_depth": 2, "max_token_budget": 4000 }
 }
 ```
 
+Existing projects migrate `odt` out of `compile_targets` on open. HTML compile seeds `export/templates/book/` (editable pack) and `_exports/`.
+
+### Export metadata
+
+| Field | Notes |
+|-------|--------|
+| `html_profile` | `"book"` (default). Reserved: `"blog"`. |
+| `content_note` | Plain text on the generated HTML index. |
+| `copyright` | Plain text colophon line. |
+| `imprint_name` | Imprint / publisher label. |
+| `imprint_logo` | Project-relative image path (`assets/images/…`) or `null`. |
+
 ### `export_font_colors`
 
-Default `false`. Controls whether **docx / odt / epub** include font colors at compile (Milestone 4). **HTML always includes** color-only CSS for used `theme_*` / `custom_color_*` classes and for `attrs.color` on named styles.
+Default `false`. Controls whether **docx / epub** include font colors at compile (later). **HTML always includes** color-only CSS for used `theme_*` / `custom_color_*` classes and for `attrs.color` on named styles.
 
 Print / export palette for named tokens (light paper; same as editor light theme):
 

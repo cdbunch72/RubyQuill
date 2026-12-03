@@ -1,6 +1,7 @@
 import type {
   AssetImage,
   CheckpointResult,
+  CompileJob,
   CoreFont,
   CustomStyles,
   LoreCard,
@@ -458,6 +459,13 @@ export const api = {
       footnote_placement?: string;
       footnote_marker_style?: "ordinal" | "symbol" | "id";
       export_font_colors?: boolean;
+      html_profile?: "book" | "blog";
+      content_note?: string;
+      copyright?: string;
+      imprint_name?: string;
+      imprint_logo?: string | null;
+      compile_targets?: string[];
+      author?: string;
       title?: string;
     }
   ) =>
@@ -465,6 +473,44 @@ export const api = {
       `/api/projects/${encodeSlug(slug)}/config`,
       { method: "PATCH", body: JSON.stringify(body) }
     ),
+
+  startCompile: (
+    slug: string,
+    body: { targets?: string[]; profile?: string } = { targets: ["html"] }
+  ) =>
+    request<{ job_id: string; job: CompileJob }>(
+      `/api/projects/${encodeSlug(slug)}/compile`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+
+  getCompileJob: (slug: string, jobId: string) =>
+    request<{ job: CompileJob }>(
+      `/api/projects/${encodeSlug(slug)}/compile/${encodeURIComponent(jobId)}`
+    ),
+
+  downloadCompile: async (slug: string, jobId: string) => {
+    const res = await fetch(
+      `/api/projects/${encodeSlug(slug)}/compile/${encodeURIComponent(jobId)}/download`
+    );
+    if (!res.ok) {
+      let detail = res.statusText;
+      try {
+        const body = await res.json();
+        detail =
+          typeof body.detail === "string"
+            ? body.detail
+            : JSON.stringify(body.detail ?? body);
+      } catch {
+        /* ignore */
+      }
+      throw new Error(`Download failed: ${detail}`);
+    }
+    const blob = await res.blob();
+    const cd = res.headers.get("content-disposition") || "";
+    const match = /filename="?([^";]+)"?/i.exec(cd);
+    const filename = match?.[1] || `${slug}-html.zip`;
+    return { blob, filename };
+  },
 
   listImages: (slug: string) =>
     request<{ images: AssetImage[] }>(

@@ -1,0 +1,167 @@
+/* RubyQuill book profile — base chrome; style rules appended at compile. */
+
+:root {
+  --rq-page-bg: #faf8f5;
+  --rq-ink: #1a1a1a;
+  --rq-muted: #5c5c5c;
+  --rq-max-width: 42rem;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body.rq-book {
+  margin: 0;
+  padding: 2rem 1.25rem 4rem;
+  background: var(--rq-page-bg);
+  color: var(--rq-ink);
+  font-family: "Source Serif 4", Georgia, serif;
+  line-height: 1.75;
+}
+
+.rq-front,
+.rq-chapter {
+  max-width: var(--rq-max-width);
+  margin: 0 auto;
+}
+
+.rq-title-block {
+  text-align: center;
+  margin-bottom: 2.5rem;
+}
+
+.rq-book-title {
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0 0 0.75rem;
+}
+
+.rq-book-author {
+  font-size: 1.15rem;
+  color: var(--rq-muted);
+  margin: 0;
+}
+
+.rq-content-note {
+  margin: 1.5rem 0;
+  font-style: italic;
+  color: var(--rq-muted);
+}
+
+.rq-front-matter {
+  margin: 2rem 0;
+}
+
+.rq-toc {
+  margin: 2.5rem 0;
+}
+
+.rq-toc h2 {
+  font-size: 1.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.rq-toc ol,
+.rq-toc ul {
+  padding-left: 1.25rem;
+}
+
+.rq-toc li {
+  margin: 0.35rem 0;
+}
+
+.rq-toc a {
+  color: var(--rq-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.rq-toc-section {
+  list-style: none;
+  margin: 1rem 0 0.35rem;
+  padding-left: 0;
+  font-weight: 600;
+}
+
+.rq-toc ul.rq-toc-plain {
+  list-style: none;
+  padding-left: 0;
+}
+
+.rq-colophon {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #ddd;
+  text-align: center;
+  color: var(--rq-muted);
+  font-size: 0.95rem;
+}
+
+.rq-imprint-logo {
+  max-height: 3.5rem;
+  margin: 0.75rem auto;
+  display: block;
+}
+
+.rq-page-nav {
+  max-width: var(--rq-max-width);
+  margin: 0 auto 1.5rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.9rem;
+}
+
+.rq-page-nav a {
+  color: var(--rq-muted);
+}
+
+.rq-page-nav-footer {
+  margin-top: 3rem;
+}
+
+.rq-chapter-header {
+  margin-bottom: 1.75rem;
+  text-align: center;
+}
+
+.rq-chapter-header-image {
+  max-width: 100%;
+  height: auto;
+  margin-bottom: 1rem;
+}
+
+.rq-chapter-title {
+  font-size: 1.75rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.rq-chapter-body p {
+  margin: 0 0 0.85em;
+}
+
+.rq-chapter-body hr[data-rq-break] {
+  border: 0;
+  text-align: center;
+  margin: 1.75em 0;
+}
+
+.rq-chapter-body hr[data-rq-break]::before {
+  content: "* * *";
+  letter-spacing: 0.6em;
+  color: var(--rq-muted);
+}
+
+.rq-footnotes {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #ddd;
+  font-size: 0.92rem;
+}
+
+.rq-empty {
+  display: none;
+}

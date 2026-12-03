@@ -22,12 +22,15 @@ import type {
   LoreContextHit,
   ManuscriptTree,
   OpenProjectResult,
+  ProjectConfig,
   ProjectFont,
   SceneDocument,
   SceneMeta,
   TrashItem,
   TreeNode,
 } from "@/api/types";
+import { CompileDialog } from "@/components/Editor/CompileDialog";
+import { ProjectExportDialog } from "@/components/Editor/ProjectExportDialog";
 import {
   Binder,
   type CreateNodeRequest,
@@ -297,6 +300,11 @@ export function IdeShell({
   const [selectedLoreId, setSelectedLoreId] = useState<string | null>(null);
   const [customStyles, setCustomStyles] = useState<CustomStyles | undefined>();
   const [projectFonts, setProjectFonts] = useState<ProjectFont[]>([]);
+  const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(
+    null
+  );
+  const [compileOpen, setCompileOpen] = useState(false);
+  const [exportFieldsOpen, setExportFieldsOpen] = useState(false);
   const [footnoteMarkerStyle, setFootnoteMarkerStyle] = useState<
     "ordinal" | "symbol" | "id"
   >("ordinal");
@@ -533,6 +541,7 @@ export function IdeShell({
     void api
       .getProjectConfig(projectSlug)
       .then((res) => {
+        setProjectConfig(res.project);
         setCustomStyles(res.project.custom_styles);
         setProjectFonts(res.project.project_fonts || []);
         const style = res.project.footnote_marker_style;
@@ -1055,6 +1064,8 @@ export function IdeShell({
       onDelete: () => {
         void deleteProject();
       },
+      onCompile: () => setCompileOpen(true),
+      onProjectExport: () => setExportFieldsOpen(true),
     }),
     [
       fileBusy,
@@ -1315,6 +1326,29 @@ export function IdeShell({
                 void refreshLore().then(() => refreshRelated());
               }}
             />
+            <CompileDialog
+              open={compileOpen}
+              onOpenChange={setCompileOpen}
+              projectSlug={projectSlug}
+              exportTemplatesPath={
+                projectConfig?.path
+                  ? `${projectConfig.path}/export/templates/book`
+                  : undefined
+              }
+            />
+            {projectConfig && (
+              <ProjectExportDialog
+                open={exportFieldsOpen}
+                onOpenChange={setExportFieldsOpen}
+                projectSlug={projectSlug}
+                config={projectConfig}
+                onSaved={(cfg) => {
+                  setProjectConfig(cfg);
+                  if (cfg.custom_styles) setCustomStyles(cfg.custom_styles);
+                  if (cfg.project_fonts) setProjectFonts(cfg.project_fonts);
+                }}
+              />
+            )}
           </div>
         </Panel>
         <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />

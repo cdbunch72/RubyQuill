@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from app import __version__
 from app.api import (
     assets,
+    compile_routes,
     config_routes,
     fonts_routes,
     lore,
@@ -21,6 +22,7 @@ from app.api import (
     spellcheck,
     ws,
 )
+from app.compile.hub import set_event_loop
 from app.config import get_settings
 
 
@@ -55,7 +57,15 @@ app.include_router(fonts_routes.router)
 app.include_router(scenes.router)
 app.include_router(lore.router)
 app.include_router(spellcheck.router)
+app.include_router(compile_routes.router)
 app.include_router(ws.router)
+
+
+@app.on_event("startup")
+async def _capture_loop() -> None:
+    import asyncio
+
+    set_event_loop(asyncio.get_running_loop())
 
 
 @app.get("/api/health")

@@ -13,8 +13,9 @@ RubyQuill is a local story IDE: a Python FastAPI backend owns the filesystem, an
 Optional:
 
 - **Git** (CLI) — not required to run RubyQuill; checkpoints use embedded [Dulwich](https://www.dulwich.io/). Install only if you want to inspect project repos from a shell.
-- **Pandoc** — manuscript export (`.docx` / `.odt` / `.epub`) in Milestone 4
 - **Podman** (or Docker) — single-container deploy via [`Containerfile`](./Containerfile)
+
+HTML manuscript export is built into the backend (no Pandoc). DOCX/EPUB writers come later.
 
 **Spellcheck (Milestone 3):** the backend uses [`spylls`](https://github.com/zverok/spylls) with its bundled `en_US` Hunspell dictionary (no system Hunspell install required). Project-specific words live in `_spell/project.dic`; character/location/lore names and aliases are accepted automatically.
 

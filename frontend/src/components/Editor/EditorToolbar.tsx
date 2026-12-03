@@ -31,6 +31,7 @@ import {
   UNORDERED_STYLES,
   type ListStyleId,
 } from "./extensions/listStyle";
+import { TEMPLATE_VARS } from "@/lib/templateVars";
 
 type TabId = "file" | "home" | "lists" | "table" | "insert";
 
@@ -44,6 +45,8 @@ export type FileTabActions = {
   onRestore: () => void;
   onRename: () => void;
   onDelete: () => void;
+  onCompile?: () => void;
+  onProjectExport?: () => void;
   disabled?: boolean;
 };
 
@@ -246,6 +249,26 @@ export function EditorToolbar({
               onClick={fileActions.onRestore}
             >
               Restore…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onCompile}
+            >
+              Compile…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              disabled={fileActions.disabled}
+              onClick={fileActions.onProjectExport}
+            >
+              Export fields…
             </Button>
             <Sep />
             <Button
@@ -639,6 +662,26 @@ export function EditorToolbar({
             >
               Comment
             </Button>
+            <select
+              className="h-7 max-w-[9rem] rounded border border-ink-200 bg-paper px-1 text-xs"
+              disabled={disabled}
+              title="Insert template field"
+              defaultValue=""
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) {
+                  editor.chain().focus().insertTemplateVar(v).run();
+                }
+                e.target.value = "";
+              }}
+            >
+              <option value="">Field…</option>
+              {TEMPLATE_VARS.map((v) => (
+                <option key={v.name} value={v.name}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
             <Sep />
             <ToolBtn
               title="Heading 1"

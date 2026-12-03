@@ -10,7 +10,7 @@ On-disk layouts and schemas: [`SPEC.md`](./SPEC.md). HTTP/WebSocket contracts: [
 
 1. **Pure structured HTML ground truth (no Markdown editing):** Authors write in a WYSIWYG rich-text canvas (TipTap/ProseMirror). Scenes persist as clean, human-readable, paragraph-formatted `.html` files. Markdown is never the primary editing format (only as an input converter for pasted AI text in v2).
 2. **Crash-proof local filesystem first:** Zero opaque binary databases. Flat HTML and JSON with UUIDv7 identifiers, append-only WAL, atomic renames, session locking, and automated Git commits.
-3. **Story IDE vs. final print typesetter:** RubyQuill drafts, organizes, and worldbuilds. It compiles clean `.docx`, `.odt`, `.html`, and `.epub` (Pandoc / Jinja-style templating) for Vellum/Atticus or direct use.
+3. **Story IDE vs. final print typesetter:** RubyQuill drafts, organizes, and worldbuilds. It compiles a static **HTML site zip** (book profile; blog later) with `<$placeholder>` templates; `.docx` / `.epub` follow later for Vellum/Atticus or direct use.
 
 ---
 
@@ -73,7 +73,7 @@ WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
 
 ### Custom nodes & marks
 
-Typography (smart quotes, em-dashes, ellipses); scene markers; footnotes (inline `data-rq-fn-ref` + scene-end `data-rq-footnotes` asides with rich text; marker style `ordinal|symbol|id`); comments (stripped at compile); underline; text align; template pills `{{ ... }}` (v2 stub); context menu with spellcheck, Add to Dictionary, Create Lore Card, insert helpers.
+Typography (smart quotes, em-dashes, ellipses); scene markers; footnotes (inline `data-rq-fn-ref` + scene-end `data-rq-footnotes` asides with rich text; marker style `ordinal|symbol|id`); comments (stripped at compile); underline; text align; template pills (`span data-rq-var`, displayed as `<$…>`); context menu with spellcheck, Add to Dictionary, Create Lore Card, insert helpers.
 
 ### Live metrics
 
@@ -91,23 +91,31 @@ Single-pass counter (strip tags/comments/annotations, unescape entities, em-dash
 - CRUD for Characters / Locations / Lore under `story_bible/` (card schema in SPEC).
 - TipTap decoration plugin highlights whole-word name/alias matches (including possessives); HoverCard on hover.
 - Lore cards form a directed graph. BFS context for a scene uses `lore_bfs.max_depth` and `max_token_budget` from project config (Depth 0 = mentioned in scene; deeper = referenced by shallower cards).
-- Auto-glossaries at compile from `include_in_glossary` cards (`{{ glossary.characters }}`, etc.) — Milestone 4.
+- Auto-glossaries at compile from `include_in_glossary` cards (`<$glossary.characters>`, etc.).
 
 ---
 
 ## 7. Compiler & export (Milestone 4)
 
-1. Traverse `front_matter/{variation}` → `manuscript/` (`_folder.json` order) → `back_matter/{variation}`.
-2. Resolve Jinja2/Liquid substitutions; inject glossaries; strip author comments.
-3. Transform scene breaks, chapter headers, drop-caps, footnotes, image variants (`color` / `greyscale` / `bw`).
-4. Combined HTML → Pandoc for `.docx` / `.odt` / `.epub`.
+### HTML book zip (shipped)
+
+1. Job API (`POST /api/projects/{slug}/compile`) builds a profile-agnostic **page IR** off the event loop (thread); status under `_exports/jobs/`.
+2. Walk manuscript sections → chapters → scenes; concatenate scenes per chapter (no scene titles by default; keep scene breaks).
+3. Strip comments; expand closed `<$…>` / `data-rq-var` placeholders; inject glossaries.
+4. **Book profile:** generated `index.html` from editable `export/templates/book/` — title, author, content note, **inlined binder front_matter**, TOC, copyright/imprint; one HTML file per chapter; **back_matter scenes as pages after chapters**.
+5. Package `css/`, used `fonts/` (WOFF2), used `images/` into a website-ready zip.
+
+TOC: section headings only when more than one section; `<ol>` when chapters have real titles, plain `<ul>` when labels are generic “Chapter N”.
+
+### Later targets
+
+- `.docx` / `.epub` writers (no ODT). Image greyscale/bw variants deferred.
 
 ### Font colors at compile
 
 - Scan used `theme_*` / `custom_color_*` classes (and named-style `attrs.color`).
-- **HTML (always):** emit color-only CSS — `.theme_red { color: #b42318; }`, `.custom_color_a1b2c3 { color: #a1b2c3; }` (print palette from SPEC). EPUB follows the same stylesheet path when color is included.
-- **docx / odt / epub:** include color only when `export_font_colors` is `true`. Then synthesize **compile-time** character styles (`Theme Red`, `Custom Color A1B2C3`) with `attrs.color` + export/`custom-style` names for Pandoc or a Lua filter / reference-doc inject. Do **not** write these into `custom_styles` or Manage Styles.
-- When `export_font_colors` is `false`: strip or ignore ad-hoc color classes (and omit `attrs.color` from named-style export CSS) so color does not leak into office/EPUB output.
+- **HTML (always):** emit color-only CSS — `.theme_red { color: #b42318; }`, `.custom_color_a1b2c3 { color: #a1b2c3; }` (print palette from SPEC).
+- **docx / epub (later):** include color only when `export_font_colors` is `true`.
 
 ---
 
@@ -126,4 +134,4 @@ Single-pass counter (strip tags/comments/annotations, unescape entities, em-dash
 | **2** | Done | 3-pane IDE, DnD binder, live metrics, custom nodes (breaks, footnotes, comments) |
 | **2.5** | Done | Toolbar + bubble menu; named styles + export maps; core + Google fonts; lists; tables; asset picker; figure+caption |
 | **3** | Done | Story Bible CRUD, lore highlighting + HoverCards, BFS context, Hunspell (`spylls`) + project dictionary |
-| **4** | Planned | Jinja/Liquid pass, auto-glossary, front/backmatter variations, Pandoc compile (style/font export maps; `export_font_colors` + implicit color styles; image variants), polished backup/restore UX |
+| **4** | In progress | HTML book zip compile (IR, `<$placeholders>`, jobs, book template pack); DOCX/EPUB later; glossaries; export metadata UI |

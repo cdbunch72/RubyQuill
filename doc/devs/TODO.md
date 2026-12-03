@@ -2,7 +2,7 @@
 
 ## High Value / Next Sprint
 - [ ] **Scrivenings Mode (Multi-Scene Continuous View):** View/edit a full Chapter or Section as a continuous scrollable stream with visual dividers between scenes.
-- [ ] **Milestone 4 Compiler & Export:** Pandoc `.docx` / `.odt` / `.epub` export, Jinja2/Liquid template pass, auto-glossary generation, front/backmatter variations.
+- [ ] **Milestone 4 Compiler & Export:** HTML book zip (done in slice) → `.docx` / `.epub` later; blog HTML profile; image greyscale/bw variants; polished backup/restore UX.
 
 ## Recovery Kit Enhancements
 - [ ] Format Story Bible cards (Characters, Locations, Lore) into an appendix in the emergency recovery HTML output.

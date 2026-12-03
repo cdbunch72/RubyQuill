@@ -113,6 +113,11 @@ class ProjectConfigPatch(BaseModel):
     footnote_marker_style: Optional[Literal["ordinal", "symbol", "id"]] = None
     compile_targets: Optional[list[str]] = None
     export_font_colors: Optional[bool] = None
+    html_profile: Optional[Literal["book", "blog"]] = None
+    content_note: Optional[str] = None
+    copyright: Optional[str] = None
+    imprint_name: Optional[str] = None
+    imprint_logo: Optional[str] = None
     lore_bfs: Optional[dict[str, Any]] = None
     author: Optional[str] = None
     title: Optional[str] = Field(default=None, min_length=1)

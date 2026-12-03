@@ -17,12 +17,19 @@ from app.fs.styles import default_custom_styles, migrate_custom_styles
 from app.uuid7 import uuid7_str
 
 
+DEFAULT_COMPILE_TARGETS = ["html", "docx", "epub"]
+
 DEFAULT_PROJECT = {
     "author": "local_admin",
     "footnote_placement": "end-of-chapter",
     "footnote_marker_style": "ordinal",
-    "compile_targets": ["docx", "odt", "html", "epub"],
+    "compile_targets": list(DEFAULT_COMPILE_TARGETS),
     "export_font_colors": False,
+    "html_profile": "book",
+    "content_note": "",
+    "copyright": "",
+    "imprint_name": "",
+    "imprint_logo": None,
     "custom_styles": default_custom_styles(),
     "project_fonts": [],
     "lore_bfs": {"max_depth": 2, "max_token_budget": 4000},
@@ -61,9 +68,13 @@ def create_project_layout(
         root / "assets" / "images",
         root / "assets" / "fonts",
         root / "_spell",
+        root / "_exports" / "jobs",
     ]
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
+    from app.compile.seed import ensure_export_layout
+
+    ensure_export_layout(root)
     (root / "_spell" / "project.dic").write_text(
         "# RubyQuill project dictionary\n", encoding="utf-8"
     )
@@ -165,7 +176,9 @@ def create_project_layout(
     }
     _write_json(root / PROJECT_CONFIG_NAME, project_doc)
 
-    gitignore = "\n".join([".rq.lock", "*.html.tmp", "*.json.tmp", ".DS_Store", ""])
+    gitignore = "\n".join(
+        [".rq.lock", "*.html.tmp", "*.json.tmp", ".DS_Store", "_exports/", ""]
+    )
     atomic_write_text(root / ".gitignore", gitignore)
 
     init_project_repo(root)
@@ -227,17 +240,57 @@ class ProjectService:
         if not isinstance(data.get("export_font_colors"), bool):
             data["export_font_colors"] = False
             dirty = True
+        if data.get("html_profile") not in ("book", "blog"):
+            data["html_profile"] = "book"
+            dirty = True
+        for key, default in (
+            ("content_note", ""),
+            ("copyright", ""),
+            ("imprint_name", ""),
+        ):
+            if key not in data or data[key] is None:
+                data[key] = default
+                dirty = True
+        if "imprint_logo" not in data:
+            data["imprint_logo"] = None
+            dirty = True
+        targets = data.get("compile_targets")
+        if not isinstance(targets, list):
+            data["compile_targets"] = list(DEFAULT_COMPILE_TARGETS)
+            dirty = True
+        else:
+            cleaned = [t for t in targets if t != "odt"]
+            if not cleaned:
+                cleaned = list(DEFAULT_COMPILE_TARGETS)
+            if cleaned != targets:
+                data["compile_targets"] = cleaned
+                dirty = True
         # Ensure fonts dir exists for older projects
         fonts = root / "assets" / "fonts"
         if not fonts.is_dir():
             fonts.mkdir(parents=True, exist_ok=True)
+        from app.compile.seed import ensure_export_layout
+
+        if ensure_export_layout(root):
+            dirty = True
+        # Ensure _exports is gitignored
+        gi = root / ".gitignore"
+        if gi.is_file():
+            text = gi.read_text(encoding="utf-8")
+            if "_exports/" not in text:
+                gi.write_text(text.rstrip() + "\n_exports/\n", encoding="utf-8")
+                dirty = True
         if dirty:
             data["updated_at"] = _now_iso()
-            _write_json(pj, data)
+            # Never persist ephemeral path
+            to_store = {k: v for k, v in data.items() if k != "path"}
+            _write_json(pj, to_store)
+        data["path"] = str(root)
         return data
 
     def update(self, slug: str, patch: dict[str, Any]) -> dict[str, Any]:
         data = self.get(slug)
+        data.pop("path", None)
         allowed = {
             "custom_styles",
             "project_fonts",
@@ -245,6 +298,11 @@ class ProjectService:
             "footnote_marker_style",
             "compile_targets",
             "export_font_colors",
+            "html_profile",
+            "content_note",
+            "copyright",
+            "imprint_name",
+            "imprint_logo",
             "lore_bfs",
             "author",
             "title",
@@ -256,7 +314,9 @@ class ProjectService:
             data["custom_styles"] = migrate_custom_styles(data["custom_styles"])
         data["updated_at"] = _now_iso()
         root = project_root(slug, self.settings)
+        data.pop("path", None)
         _write_json(root / PROJECT_CONFIG_NAME, data)
+        data["path"] = str(root)
         return data
 
     def rename(

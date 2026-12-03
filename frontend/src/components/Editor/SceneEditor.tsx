@@ -31,6 +31,7 @@ import { CharacterStyle } from "./extensions/characterStyle";
 import { FontColor } from "./extensions/fontColor";
 import { ListStyle } from "./extensions/listStyle";
 import { Figure } from "./extensions/figure";
+import { TemplateVar } from "./extensions/templateVar";
 import { FontColorPicker } from "./FontColorPicker";
 import {
   normalizeFontColor,
@@ -134,6 +135,7 @@ export function SceneEditor({
       FontColor,
       ListStyle,
       Figure,
+      TemplateVar,
     ],
     content: initialHtml,
     editable,
