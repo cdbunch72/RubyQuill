@@ -48,6 +48,7 @@ body.rq-book {
   margin: 1.5rem 0;
   font-style: italic;
   color: var(--rq-muted);
+  text-align: center;
 }
 
 .rq-front-matter {
@@ -63,9 +64,30 @@ body.rq-book {
   margin-bottom: 0.75rem;
 }
 
+.rq-toc-root {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
+
+.rq-toc-root > li {
+  margin: 0.85rem 0;
+}
+
+.rq-toc-section-name {
+  font-size: 1.2em;
+  font-weight: 600;
+}
+
 .rq-toc ol,
-.rq-toc ul {
+.rq-toc ul.rq-toc-plain {
+  margin: 0.35rem 0 0;
   padding-left: 1.25rem;
+}
+
+.rq-toc ul.rq-toc-plain {
+  list-style: none;
+  padding-left: 0;
 }
 
 .rq-toc li {
@@ -78,18 +100,6 @@ body.rq-book {
   text-underline-offset: 0.15em;
 }
 
-.rq-toc-section {
-  list-style: none;
-  margin: 1rem 0 0.35rem;
-  padding-left: 0;
-  font-weight: 600;
-}
-
-.rq-toc ul.rq-toc-plain {
-  list-style: none;
-  padding-left: 0;
-}
-
 .rq-colophon {
   margin-top: 3rem;
   padding-top: 1.5rem;
@@ -99,10 +109,18 @@ body.rq-book {
   font-size: 0.95rem;
 }
 
+.rq-copyright,
+.rq-imprint-name {
+  text-align: center;
+}
+
 .rq-imprint-logo {
-  max-height: 3.5rem;
+  width: 64px;
+  max-height: 128px;
+  height: auto;
   margin: 0.75rem auto;
   display: block;
+  object-fit: contain;
 }
 
 .rq-page-nav {
@@ -144,15 +162,9 @@ body.rq-book {
 }
 
 .rq-chapter-body hr[data-rq-break] {
-  border: 0;
-  text-align: center;
-  margin: 1.75em 0;
-}
-
-.rq-chapter-body hr[data-rq-break]::before {
-  content: "* * *";
-  letter-spacing: 0.6em;
-  color: var(--rq-muted);
+  border: none;
+  margin-top: 2rem;
+  margin-bottom: 2rem;
 }
 
 .rq-footnotes {
@@ -174,10 +186,6 @@ body.rq-book {
 .rq-fn-marker a {
   color: inherit;
   text-decoration: none;
-}
-
-.rq-toc-back {
-  margin-top: 0.35rem;
 }
 
 .rq-empty {

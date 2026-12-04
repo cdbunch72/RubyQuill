@@ -114,6 +114,7 @@ class ProjectConfigPatch(BaseModel):
     compile_targets: Optional[list[str]] = None
     export_font_colors: Optional[bool] = None
     html_profile: Optional[Literal["book", "blog"]] = None
+    book_title: Optional[str] = None
     content_note: Optional[str] = None
     copyright: Optional[str] = None
     imprint_name: Optional[str] = None

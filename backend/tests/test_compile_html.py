@@ -84,29 +84,47 @@ def test_chapter_display_and_toc_style():
     assert "rq-toc-plain" in toc
 
 
-def test_toc_ol_start_and_unnumbered_back_matter():
+def test_toc_nested_ol_name_only_and_back_siblings():
     toc = build_toc_html(
         [
             TocEntry(kind="section", title="Surviving"),
-            TocEntry(kind="chapter", title="Chapter 1: Dance", href="chapter-01-dance.html"),
-            TocEntry(kind="chapter", title="Chapter 2: Boom", href="chapter-02-boom.html"),
-            TocEntry(kind="chapter", title="Chapter 3: Grad", href="chapter-03-grad.html"),
+            TocEntry(kind="chapter", title="The Dance", href="chapter-01-the-dance.html"),
+            TocEntry(kind="chapter", title="Victor's New Life Blows Up", href="chapter-02-boom.html"),
+            TocEntry(kind="chapter", title="After Graduation", href="chapter-03-grad.html"),
             TocEntry(kind="section", title="Building a Life"),
-            TocEntry(kind="chapter", title="Chapter 4: Seattle", href="chapter-04-seattle.html"),
-            TocEntry(kind="chapter", title="Chapter 5: Lore", href="chapter-05-lore.html"),
+            TocEntry(kind="chapter", title="Seattle", href="chapter-04-seattle.html"),
+            TocEntry(kind="chapter", title="The Lore", href="chapter-05-lore.html"),
             TocEntry(kind="back", title="Author's Note", href="back-authors-note.html"),
         ],
         ordered=True,
     )
+    assert 'class="rq-toc-root"' in toc
+    assert 'class="rq-toc-section-name"' in toc
+    assert "Surviving" in toc
     assert '<ol start="4">' in toc
-    assert "rq-toc-back" in toc
     assert "Author" in toc
-    # Back matter must not sit inside a chapter <ol>
-    chapter_part, _, back_part = toc.partition("Back Matter")
-    assert "<ol" in chapter_part
-    assert "start=\"4\"" in chapter_part
-    assert "<ul" in back_part
-    assert "<ol" not in back_part
+    # Back matter is a top-level li, not under a Back Matter heading/list
+    assert "Back Matter" not in toc
+    assert toc.strip().startswith("<ul")
+    assert toc.count("<ol") == 2
+
+
+def test_toc_explicit_chapter_labels_use_ul():
+    toc = build_toc_html(
+        [
+            TocEntry(kind="section", title="Part One"),
+            TocEntry(
+                kind="chapter",
+                title="Chapter 1: Seattle",
+                href="chapter-01-seattle.html",
+            ),
+            TocEntry(kind="back", title="Notes", href="back-notes.html"),
+        ],
+        ordered=False,
+    )
+    assert "<ol" not in toc
+    assert 'class="rq-toc-plain"' in toc
+    assert "Notes" in toc
 
 
 def test_rewrite_footnote_markers_ordinal():
@@ -198,9 +216,10 @@ def test_compile_zip_contents(project, settings, monkeypatch):
     svc.update(
         slug,
         {
+            "book_title": "Exported Title",
             "author": "Test Author",
             "content_note": "Contains dragons",
-            "copyright": "© 2026",
+            "copyright": "Test Author",
             "imprint_name": "Gemstone",
         },
     )
@@ -239,10 +258,12 @@ def test_compile_zip_contents(project, settings, monkeypatch):
         assert "chapter-01-seattle.html" in names
         assert "chapter-01-chapter-1-seattle.html" not in names
         index = zf.read("index.html").decode("utf-8")
+        assert "Exported Title" in index
         assert "Test Author" in index
         assert "Contains dragons" in index
-        assert "© 2026" in index
+        assert "© " in index and "Test Author" in index
         assert "Gemstone" in index
+        assert 'class="rq-toc-root"' in index or "rq-toc" in index
         chapter_html = zf.read("chapter-01-seattle.html").decode("utf-8")
         assert "[1]" in chapter_html
         assert "[tms]" not in chapter_html

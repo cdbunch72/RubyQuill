@@ -20,6 +20,9 @@ export function ProjectExportDialog({
   config,
   onSaved,
 }: Props) {
+  const [bookTitle, setBookTitle] = useState(
+    String(config.book_title || "")
+  );
   const [author, setAuthor] = useState(config.author || "");
   const [contentNote, setContentNote] = useState(
     String(config.content_note || "")
@@ -37,6 +40,7 @@ export function ProjectExportDialog({
 
   useEffect(() => {
     if (!open) return;
+    setBookTitle(String(config.book_title || ""));
     setAuthor(config.author || "");
     setContentNote(String(config.content_note || ""));
     setCopyright(String(config.copyright || ""));
@@ -50,6 +54,7 @@ export function ProjectExportDialog({
     setError(null);
     try {
       const res = await api.patchProjectConfig(projectSlug, {
+        book_title: bookTitle,
         author,
         content_note: contentNote,
         copyright,
@@ -79,6 +84,18 @@ export function ProjectExportDialog({
             </Dialog.Description>
             <div className="mt-4 flex flex-col gap-3 text-sm">
               <label className="flex flex-col gap-1">
+                <span className="text-ink-700">Book title</span>
+                <input
+                  className="rounded border border-ink-200 bg-paper px-2 py-1.5"
+                  value={bookTitle}
+                  placeholder={config.title || "Project title"}
+                  onChange={(e) => setBookTitle(e.target.value)}
+                />
+                <span className="text-xs text-ink-500">
+                  Leave blank to use the project title ({config.title}).
+                </span>
+              </label>
+              <label className="flex flex-col gap-1">
                 <span className="text-ink-700">Author</span>
                 <input
                   className="rounded border border-ink-200 bg-paper px-2 py-1.5"
@@ -95,12 +112,16 @@ export function ProjectExportDialog({
                 />
               </label>
               <label className="flex flex-col gap-1">
-                <span className="text-ink-700">Copyright</span>
+                <span className="text-ink-700">Copyright holder</span>
                 <input
                   className="rounded border border-ink-200 bg-paper px-2 py-1.5"
                   value={copyright}
+                  placeholder="Name or entity"
                   onChange={(e) => setCopyright(e.target.value)}
                 />
+                <span className="text-xs text-ink-500">
+                  Template renders © {"{year}"} {"{holder}"}.
+                </span>
               </label>
               <label className="flex flex-col gap-1">
                 <span className="text-ink-700">Imprint name</span>

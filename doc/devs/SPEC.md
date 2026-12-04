@@ -185,8 +185,9 @@ Existing projects migrate `odt` out of `compile_targets` on open. HTML compile s
 | Field | Notes |
 |-------|--------|
 | `html_profile` | `"book"` (default). Reserved: `"blog"`. |
+| `book_title` | Export title; empty → project `title`. |
 | `content_note` | Plain text on the generated HTML index. |
-| `copyright` | Plain text colophon line. |
+| `copyright` | Copyright **holder** only; template adds `©` and year. |
 | `imprint_name` | Imprint / publisher label. |
 | `imprint_logo` | Project-relative image path (`assets/images/…`) or `null`. |
 

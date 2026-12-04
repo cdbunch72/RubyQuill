@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import unquote
@@ -73,13 +74,15 @@ class CompilePage:
 
 @dataclass
 class BookMeta:
-    title: str
+    title: str  # book title (export); falls back to project title
+    project_title: str
     author: str
     content_note: str
-    copyright: str
+    copyright: str  # holder only
     imprint_name: str
     imprint_logo_src: str | None
     project_slug: str
+    year: str
 
 
 @dataclass
@@ -88,7 +91,8 @@ class CompileIR:
     pages: list[CompilePage] = field(default_factory=list)
     front_matter_html: str = ""
     toc_entries: list[TocEntry] = field(default_factory=list)
-    toc_ordered: bool = True
+    # True → nested <ol> (name-only chapter labels). False → nested unmarked <ul>.
+    toc_ordered: bool = False
     image_map: dict[str, str] = field(default_factory=dict)  # project rel -> zip rel
     warnings: list[str] = field(default_factory=list)
     glossary_values: dict[str, str] = field(default_factory=dict)
@@ -170,70 +174,91 @@ def chapter_slug_source(title: str, index: int) -> str:
 
 
 def build_toc_html(entries: list[TocEntry], *, ordered: bool) -> str:
-    """Build TOC: section-grouped chapter lists + unnumbered back-matter block.
+    """Build TOC as one unmarked outer ``<ul>``.
 
-    When ``ordered``, chapter ``<ol>`` lists use ``start`` so numbering continues
-    across sections. Back-matter entries always use a plain unnumbered list.
+    - Multi-section: each section is an ``<li>`` with a ``span.rq-toc-section-name``
+      plus a nested chapter list.
+    - Single section: one chapters ``<li>`` with no section label.
+    - Nested list is ``<ol start>`` only when ``ordered`` (name-only labels);
+      otherwise unmarked ``<ul>``.
+    - Back-matter items are top-level ``<li>`` siblings (not a nested list).
     """
     if not entries:
         return '<p class="rq-toc-empty">No chapters yet.</p>'
 
-    parts: list[str] = []
-    chapter_list_open = False
-    chapter_count = 0
-    back_items: list[TocEntry] = []
+    # Group: sequence of (section_title|None, chapters[]) then backs
+    groups: list[tuple[str | None, list[TocEntry]]] = []
+    current_section: str | None = None
+    current_chapters: list[TocEntry] = []
+    backs: list[TocEntry] = []
+    saw_section = False
 
-    def close_chapter_list() -> None:
-        nonlocal chapter_list_open
-        if chapter_list_open:
-            parts.append("</ol>" if ordered else "</ul>")
-            chapter_list_open = False
-
-    def open_chapter_list() -> None:
-        nonlocal chapter_list_open
-        if chapter_list_open:
-            return
-        if ordered:
-            start = chapter_count + 1
-            if start > 1:
-                parts.append(f'<ol start="{start}">')
-            else:
-                parts.append("<ol>")
-        else:
-            parts.append('<ul class="rq-toc-plain">')
-        chapter_list_open = True
+    def flush_chapters() -> None:
+        nonlocal current_chapters
+        if current_chapters:
+            groups.append((current_section, current_chapters))
+            current_chapters = []
 
     for entry in entries:
-        if entry.kind == "back":
-            close_chapter_list()
-            back_items.append(entry)
-            continue
         if entry.kind == "section":
-            close_chapter_list()
-            parts.append(
-                f'<div class="rq-toc-section">{escape_plain(entry.title)}</div>'
-            )
+            flush_chapters()
+            current_section = entry.title
+            saw_section = True
             continue
-        # chapter
-        open_chapter_list()
-        chapter_count += 1
+        if entry.kind == "back":
+            flush_chapters()
+            backs.append(entry)
+            continue
+        current_chapters.append(entry)
+    flush_chapters()
+
+    # If we never emitted section markers (single-section book), one unlabeled group
+    if not saw_section and not groups and any(e.kind == "chapter" for e in entries):
+        # Shouldn't happen if chapters were collected; safety no-op
+        pass
+
+    parts: list[str] = ['<ul class="rq-toc-root">']
+    chapter_count = 0
+
+    def nested_open(start_at: int) -> str:
+        if ordered:
+            if start_at > 1:
+                return f'<ol start="{start_at}">'
+            return "<ol>"
+        return '<ul class="rq-toc-plain">'
+
+    def nested_close() -> str:
+        return "</ol>" if ordered else "</ul>"
+
+    for section_title, chapters in groups:
+        if not chapters:
+            continue
+        start_at = chapter_count + 1
+        inner = [nested_open(start_at)]
+        for ch in chapters:
+            chapter_count += 1
+            href = ch.href or "#"
+            inner.append(
+                f'<li><a href="{escape_plain(href)}">{escape_plain(ch.title)}</a></li>'
+            )
+        inner.append(nested_close())
+        nested = "\n".join(inner)
+        if section_title:
+            parts.append(
+                "<li>"
+                f'<span class="rq-toc-section-name">{escape_plain(section_title)}</span>'
+                f"<br />\n{nested}\n</li>"
+            )
+        else:
+            parts.append(f'<li class="rq-toc-chapters">\n{nested}\n</li>')
+
+    for entry in backs:
         href = entry.href or "#"
         parts.append(
             f'<li><a href="{escape_plain(href)}">{escape_plain(entry.title)}</a></li>'
         )
 
-    close_chapter_list()
-
-    if back_items:
-        parts.append('<div class="rq-toc-section">Back Matter</div>')
-        parts.append('<ul class="rq-toc-plain rq-toc-back">')
-        for entry in back_items:
-            href = entry.href or "#"
-            parts.append(
-                f'<li><a href="{escape_plain(href)}">{escape_plain(entry.title)}</a></li>'
-            )
-        parts.append("</ul>")
-
+    parts.append("</ul>")
     return "\n".join(parts)
 
 
@@ -262,14 +287,19 @@ def build_compile_ir(
             image_map[rel] = imprint_zip
             used_images.add(name)
 
+    project_title = str(config.get("title") or "Untitled")
+    book_title = str(config.get("book_title") or "").strip() or project_title
+    year = str(datetime.now(timezone.utc).year)
     meta = BookMeta(
-        title=str(config.get("title") or "Untitled"),
+        title=book_title,
+        project_title=project_title,
         author=str(config.get("author") or ""),
         content_note=str(config.get("content_note") or ""),
         copyright=str(config.get("copyright") or ""),
         imprint_name=str(config.get("imprint_name") or ""),
         imprint_logo_src=imprint_zip,
         project_slug=project_slug,
+        year=year,
     )
 
     ir = CompileIR(meta=meta, image_map=image_map)
@@ -291,8 +321,8 @@ def build_compile_ir(
     ]
     multi_section = len(sections) > 1
     chapter_index = 0
-    title_based_count = 0
-    number_only_count = 0
+    name_only_chapters = 0
+    explicit_label_chapters = 0
     used_slugs: set[str] = set()
 
     def unique_filename(prefix: str, title: str, fallback_id: str) -> tuple[str, str]:
@@ -328,14 +358,19 @@ def build_compile_ir(
 
         for chapter in chapters:
             chapter_index += 1
-            nd = chapter.meta.get("number_display")
-            display, num_label, has_title = chapter_display_title(
-                chapter.title, chapter_index, nd if isinstance(nd, str) else None
+            nd_raw = chapter.meta.get("number_display")
+            nd = nd_raw if isinstance(nd_raw, str) else None
+            nd_norm = (nd or "both").lower()
+            display, num_label, _has_title = chapter_display_title(
+                chapter.title, chapter_index, nd
             )
-            if has_title:
-                title_based_count += 1
+            # Name-only TOC labels → <ol>; Chapter N / Chapter N: title → <ul>
+            if nd_norm == "title":
+                name_only_chapters += 1
+                toc_label = (chapter.title or "").strip() or display
             else:
-                number_only_count += 1
+                explicit_label_chapters += 1
+                toc_label = display
 
             scene_bodies: list[str] = []
             for scene in chapter.children:
@@ -384,7 +419,7 @@ def build_compile_ir(
             ir.toc_entries.append(
                 TocEntry(
                     kind="chapter",
-                    title=display,
+                    title=toc_label,
                     href=filename,
                     section_id=section.id,
                 )
@@ -412,8 +447,10 @@ def build_compile_ir(
             TocEntry(kind="back", title=page.title, href=filename)
         )
 
-    # TOC list style: ordered if any real titles; plain if all generic numbers
-    ir.toc_ordered = title_based_count > 0 or number_only_count == 0
+    # <ol> only when every chapter uses name-only (number_display=title)
+    ir.toc_ordered = (
+        name_only_chapters > 0 and explicit_label_chapters == 0
+    )
 
     cards = list_cards(project_slug, settings=settings)
     ir.glossary_values = {
@@ -441,10 +478,11 @@ def base_placeholder_values(ir: CompileIR) -> dict[str, str]:
     meta = ir.meta
     values: dict[str, str] = {
         "title": escape_plain(meta.title),
-        "projecttitle": escape_plain(meta.title),
+        "projecttitle": escape_plain(meta.project_title),
         "author": escape_plain(meta.author),
         "content_note": escape_plain(meta.content_note),
         "copyright": escape_plain(meta.copyright),
+        "year": escape_plain(meta.year),
         "imprint": escape_plain(meta.imprint_name),
         "imprint_logo": imprint_logo_html(meta.imprint_logo_src, meta.imprint_name or "Imprint"),
         "front_matter": ir.front_matter_html,

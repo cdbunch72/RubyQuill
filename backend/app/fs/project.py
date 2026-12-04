@@ -26,6 +26,7 @@ DEFAULT_PROJECT = {
     "compile_targets": list(DEFAULT_COMPILE_TARGETS),
     "export_font_colors": False,
     "html_profile": "book",
+    "book_title": "",
     "content_note": "",
     "copyright": "",
     "imprint_name": "",
@@ -244,6 +245,7 @@ class ProjectService:
             data["html_profile"] = "book"
             dirty = True
         for key, default in (
+            ("book_title", ""),
             ("content_note", ""),
             ("copyright", ""),
             ("imprint_name", ""),
@@ -299,6 +301,7 @@ class ProjectService:
             "compile_targets",
             "export_font_colors",
             "html_profile",
+            "book_title",
             "content_note",
             "copyright",
             "imprint_name",

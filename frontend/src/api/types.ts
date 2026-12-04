@@ -63,7 +63,10 @@ export type ProjectConfig = {
   /** When true, docx/epub include font colors (HTML always does). */
   export_font_colors?: boolean;
   html_profile?: "book" | "blog";
+  /** Export title; empty → project title at compile. */
+  book_title?: string;
   content_note?: string;
+  /** Copyright holder only; template adds © and year. */
   copyright?: string;
   imprint_name?: string;
   imprint_logo?: string | null;
