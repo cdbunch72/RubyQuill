@@ -173,6 +173,19 @@ def chapter_slug_source(title: str, index: int) -> str:
     return stripped or raw
 
 
+# Inserted between binder scenes within a chapter (editor default kind).
+_SCENE_BOUNDARY_BREAK = '<hr data-rq-break="minor" />'
+
+
+def join_scene_bodies(bodies: list[str]) -> str:
+    """Concatenate non-empty scene HTML with a minor scene break between each."""
+    if not bodies:
+        return ""
+    if len(bodies) == 1:
+        return bodies[0]
+    return f"\n{_SCENE_BOUNDARY_BREAK}\n".join(bodies)
+
+
 def build_toc_html(entries: list[TocEntry], *, ordered: bool) -> str:
     """Build TOC as one unmarked outer ``<ul>``.
 
@@ -384,7 +397,7 @@ def build_compile_ir(
                     scene_bodies.append(body)
 
             body_html = rewrite_footnote_markers(
-                "\n".join(scene_bodies), marker_style
+                join_scene_bodies(scene_bodies), marker_style
             )
             slug_src = chapter_slug_source(chapter.title, chapter_index)
             slug, filename = unique_filename(

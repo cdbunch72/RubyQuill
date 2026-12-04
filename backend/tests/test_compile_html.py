@@ -18,6 +18,7 @@ from app.compile.ir import (
     build_toc_html,
     chapter_display_title,
     chapter_slug_source,
+    join_scene_bodies,
 )
 from app.compile.placeholders import (
     expand_placeholders,
@@ -125,6 +126,16 @@ def test_toc_explicit_chapter_labels_use_ul():
     assert "<ol" not in toc
     assert 'class="rq-toc-plain"' in toc
     assert "Notes" in toc
+
+
+def test_join_scene_bodies_inserts_minor_break():
+    assert join_scene_bodies([]) == ""
+    assert join_scene_bodies(["<p>A</p>"]) == "<p>A</p>"
+    joined = join_scene_bodies(["<p>A</p>", "<p>B</p>", "<p>C</p>"])
+    assert joined.count('data-rq-break="minor"') == 2
+    assert joined.startswith("<p>A</p>")
+    assert joined.endswith("<p>C</p>")
+    assert "<p>A</p>\n<hr data-rq-break=\"minor\" />\n<p>B</p>" in joined
 
 
 def test_rewrite_footnote_markers_ordinal():
