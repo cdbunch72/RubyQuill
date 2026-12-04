@@ -54,9 +54,10 @@ WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
 
 ### Chrome
 
-- Fixed toolbar (tabs: **File | Home | Lists | Table | Insert**) plus TipTap **BubbleMenu** on non-empty selection.
-- **File:** New / Open / Switch / Close (flush+release), Save (checkpoint+git), Backup (`.zip` + `RubyQuill-backup;v1` comment + recovery kit), Restore (overwrite or restore-as; legacy `.rquill` ok), Rename, Delete.
-- Home: styles, inline marks, align/indent/blockquote. Insert: Scene Break, Footnote, Comment, Image, heading shortcuts.
+- Fixed toolbar (tabs: **Project | Home | Lists | Table | Insert**) plus TipTap **BubbleMenu** on non-empty selection.
+- **Project** (icon ribbon): New / Open / Close (flush+release), Save (checkpoint+git), Backup (`.zip` + `RubyQuill-backup;v1` comment + recovery kit), Restore (overwrite or restore-as; legacy `.rquill` ok), Compile, Rename, Delete.
+- **Project settings** (binder gear or Home paintbrush → Styles): Thunderbird-style sidebar dialog — General, Export, Styles, Fonts, Footnotes (`lore_bfs` deferred).
+- Home: style pickers + paintbrush (opens Styles settings), inline marks, align/indent/blockquote. Insert: Scene Break, Footnote, Comment, Image, heading shortcuts.
 
 ### Named styles & fonts
 

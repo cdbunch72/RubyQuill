@@ -6,6 +6,10 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  Download,
+  FileArchive,
+  FilePlus,
+  FolderOpen,
   Heading1,
   Heading2,
   Heading3,
@@ -15,11 +19,17 @@ import {
   List,
   ListOrdered,
   Outdent,
+  Paintbrush,
+  Pencil,
   Quote,
   RemoveFormatting,
+  Save,
   Strikethrough,
   Table as TableIcon,
+  Trash2,
   Underline as UnderlineIcon,
+  Upload,
+  X,
 } from "lucide-react";
 import type { CustomStyles } from "@/api/types";
 import { Button } from "@/components/ui/button";
@@ -33,20 +43,21 @@ import {
 } from "./extensions/listStyle";
 import { TEMPLATE_VARS } from "@/lib/templateVars";
 
-type TabId = "file" | "home" | "lists" | "table" | "insert";
+type TabId = "project" | "home" | "lists" | "table" | "insert";
 
-export type FileTabActions = {
+/** @deprecated Use ProjectTabActions */
+export type FileTabActions = ProjectTabActions;
+
+export type ProjectTabActions = {
   onNew: () => void;
   onOpen: () => void;
   onClose: () => void;
-  onSwitch: () => void;
   onSave: () => void;
   onBackup: () => void;
   onRestore: () => void;
   onRename: () => void;
   onDelete: () => void;
   onCompile?: () => void;
-  onProjectExport?: () => void;
   disabled?: boolean;
 };
 
@@ -56,11 +67,11 @@ type Props = {
   styles: CustomStyles | undefined;
   onManageStyles: () => void;
   onInsertImage: () => void;
-  fileActions?: FileTabActions;
+  fileActions?: ProjectTabActions;
 };
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: "file", label: "File" },
+  { id: "project", label: "Project" },
   { id: "home", label: "Home" },
   { id: "lists", label: "Lists" },
   { id: "table", label: "Table" },
@@ -177,120 +188,75 @@ export function EditorToolbar({
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-0.5 px-2 py-1">
-        {tab === "file" && fileActions && (
+        {tab === "project" && fileActions && (
           <>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+            <ToolBtn
+              title="New"
               disabled={fileActions.disabled}
               onClick={fileActions.onNew}
             >
-              New
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+              <FilePlus className="h-3.5 w-3.5" />
+            </ToolBtn>
+            <ToolBtn
+              title="Open…"
               disabled={fileActions.disabled}
               onClick={fileActions.onOpen}
             >
-              Open…
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
-              disabled={fileActions.disabled}
-              onClick={fileActions.onSwitch}
-            >
-              Switch…
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+              <FolderOpen className="h-3.5 w-3.5" />
+            </ToolBtn>
+            <ToolBtn
+              title="Close"
               disabled={fileActions.disabled}
               onClick={fileActions.onClose}
             >
-              Close
-            </Button>
+              <X className="h-3.5 w-3.5" />
+            </ToolBtn>
             <Sep />
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+            <ToolBtn
+              title="Save"
               disabled={fileActions.disabled || !editable}
               onClick={fileActions.onSave}
             >
-              Save
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+              <Save className="h-3.5 w-3.5" />
+            </ToolBtn>
+            <ToolBtn
+              title="Backup…"
               disabled={fileActions.disabled}
               onClick={fileActions.onBackup}
             >
-              Backup…
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+              <Download className="h-3.5 w-3.5" />
+            </ToolBtn>
+            <ToolBtn
+              title="Restore…"
               disabled={fileActions.disabled}
               onClick={fileActions.onRestore}
             >
-              Restore…
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
-              disabled={fileActions.disabled}
-              onClick={fileActions.onCompile}
-            >
-              Compile…
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
-              disabled={fileActions.disabled}
-              onClick={fileActions.onProjectExport}
-            >
-              Export fields…
-            </Button>
+              <Upload className="h-3.5 w-3.5" />
+            </ToolBtn>
+            {fileActions.onCompile && (
+              <ToolBtn
+                title="Compile…"
+                disabled={fileActions.disabled}
+                onClick={fileActions.onCompile}
+              >
+                <FileArchive className="h-3.5 w-3.5" />
+              </ToolBtn>
+            )}
             <Sep />
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+            <ToolBtn
+              title="Rename…"
               disabled={fileActions.disabled}
               onClick={fileActions.onRename}
             >
-              Rename…
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+              <Pencil className="h-3.5 w-3.5" />
+            </ToolBtn>
+            <ToolBtn
+              title="Delete…"
               disabled={fileActions.disabled}
               onClick={fileActions.onDelete}
             >
-              Delete…
-            </Button>
+              <Trash2 className="h-3.5 w-3.5" />
+            </ToolBtn>
           </>
         )}
         {tab === "home" && (
@@ -333,15 +299,13 @@ export function EditorToolbar({
               ))}
               <option value="">Clear char style</option>
             </select>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs"
+            <ToolBtn
+              title="Manage styles…"
               disabled={disabled}
               onClick={onManageStyles}
             >
-              Manage…
-            </Button>
+              <Paintbrush className="h-3.5 w-3.5" />
+            </ToolBtn>
             <Sep />
             <ToolBtn
               title="Bold"

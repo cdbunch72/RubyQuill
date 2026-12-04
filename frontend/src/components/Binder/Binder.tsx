@@ -28,6 +28,7 @@ import {
   Globe2,
   Library,
   Plus,
+  Settings,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -162,6 +163,7 @@ type Props = {
     folderRelpath: string,
     headerImage: string | null
   ) => Promise<void>;
+  onOpenSettings?: () => void;
 };
 
 type Editing = {
@@ -490,6 +492,7 @@ export function Binder({
   onEmptyTrash,
   onCreateLore,
   onSetChapterHeaderImage,
+  onOpenSettings,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({
@@ -1573,6 +1576,18 @@ export function Binder({
           </div>
         </div>
       </ScrollArea>
+      {onOpenSettings && (
+        <div className="flex shrink-0 items-center border-t border-ink-200 px-2 py-1.5">
+          <button
+            type="button"
+            title="Project settings…"
+            onClick={onOpenSettings}
+            className="rounded p-1.5 text-ink-600 hover:bg-ink-100 hover:text-ink-900"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       {projectSlug && (
         <AssetPicker
           open={!!headerPickerPath}

@@ -30,7 +30,10 @@ import type {
   TreeNode,
 } from "@/api/types";
 import { CompileDialog } from "@/components/Editor/CompileDialog";
-import { ProjectExportDialog } from "@/components/Editor/ProjectExportDialog";
+import {
+  ProjectSettingsDialog,
+  type SettingsTab,
+} from "@/components/Editor/ProjectSettingsDialog";
 import {
   Binder,
   type CreateNodeRequest,
@@ -52,7 +55,7 @@ import {
 import { saveBackupBlob } from "@/lib/downloadBackup";
 import { getTabId, patchAppSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import type { FileTabActions } from "@/components/Editor/EditorToolbar";
+import type { ProjectTabActions } from "@/components/Editor/EditorToolbar";
 
 const LAYOUT_KEY = "rq.ide.layout";
 const COLLAPSE_KEY = "rq.ide.inspectorCollapsed";
@@ -304,7 +307,8 @@ export function IdeShell({
     null
   );
   const [compileOpen, setCompileOpen] = useState(false);
-  const [exportFieldsOpen, setExportFieldsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [footnoteMarkerStyle, setFootnoteMarkerStyle] = useState<
     "ordinal" | "symbol" | "id"
   >("ordinal");
@@ -326,6 +330,11 @@ export function IdeShell({
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
   const readOnly = mode !== "read_write";
+
+  const openSettings = useCallback((tab: SettingsTab = "general") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+  }, []);
 
   useEffect(() => {
     htmlRef.current = html;
@@ -1034,7 +1043,7 @@ export function IdeShell({
     [closeProject]
   );
 
-  const fileActions: FileTabActions = useMemo(
+  const fileActions: ProjectTabActions = useMemo(
     () => ({
       disabled: fileBusy,
       onNew: () => {
@@ -1043,9 +1052,6 @@ export function IdeShell({
         })();
       },
       onOpen: () => {
-        void closeProject({ gitCommit: true });
-      },
-      onSwitch: () => {
         void closeProject({ gitCommit: true });
       },
       onClose: () => {
@@ -1065,7 +1071,6 @@ export function IdeShell({
         void deleteProject();
       },
       onCompile: () => setCompileOpen(true),
-      onProjectExport: () => setExportFieldsOpen(true),
     }),
     [
       fileBusy,
@@ -1076,6 +1081,16 @@ export function IdeShell({
       deleteProject,
     ]
   );
+
+  const onSettingsSaved = useCallback((cfg: ProjectConfig) => {
+    setProjectConfig(cfg);
+    if (cfg.custom_styles) setCustomStyles(cfg.custom_styles);
+    if (cfg.project_fonts) setProjectFonts(cfg.project_fonts);
+    const style = cfg.footnote_marker_style;
+    if (style === "symbol" || style === "id" || style === "ordinal") {
+      setFootnoteMarkerStyle(style);
+    }
+  }, []);
 
   const toggleInspector = useCallback(() => {
     const panel = inspectorRef.current;
@@ -1298,6 +1313,7 @@ export function IdeShell({
                 clear_header_image: headerImage === null,
               });
             }}
+            onOpenSettings={() => openSettings("general")}
           />
         </Panel>
         <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />
@@ -1314,10 +1330,7 @@ export function IdeShell({
               footnoteMarkerStyle={footnoteMarkerStyle}
               recoverySteps={recoverySteps}
               fileActions={fileActions}
-              onStylesChange={(s, f) => {
-                setCustomStyles(s);
-                setProjectFonts(f);
-              }}
+              onManageStyles={() => openSettings("styles")}
               onRecoveryApplied={() => setRecoverySteps([])}
               onHtmlChange={onHtmlChange}
               onSteps={onSteps}
@@ -1337,16 +1350,17 @@ export function IdeShell({
               }
             />
             {projectConfig && (
-              <ProjectExportDialog
-                open={exportFieldsOpen}
-                onOpenChange={setExportFieldsOpen}
+              <ProjectSettingsDialog
+                open={settingsOpen}
+                onOpenChange={setSettingsOpen}
                 projectSlug={projectSlug}
                 config={projectConfig}
-                onSaved={(cfg) => {
-                  setProjectConfig(cfg);
-                  if (cfg.custom_styles) setCustomStyles(cfg.custom_styles);
-                  if (cfg.project_fonts) setProjectFonts(cfg.project_fonts);
-                }}
+                styles={customStyles}
+                projectFonts={projectFonts}
+                initialTab={settingsTab}
+                onSaved={onSettingsSaved}
+                onStylesSaved={(s) => setCustomStyles(s)}
+                onFontsChange={(f) => setProjectFonts(f)}
               />
             )}
           </div>

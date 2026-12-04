@@ -39,8 +39,7 @@ import {
 } from "@/lib/fontColors";
 import { EditorContextMenu } from "./EditorContextMenu";
 import { LoreHoverOverlay } from "./LoreHoverOverlay";
-import { EditorToolbar, type FileTabActions } from "./EditorToolbar";
-import { ManageStylesDialog } from "./ManageStylesDialog";
+import { EditorToolbar, type ProjectTabActions } from "./EditorToolbar";
 import { AssetPicker } from "./AssetPicker";
 import {
   buildCustomFontColorCss,
@@ -60,8 +59,8 @@ type Props = {
   projectFonts?: ProjectFont[];
   footnoteMarkerStyle?: FootnoteMarkerStyle;
   recoverySteps?: unknown[];
-  fileActions?: FileTabActions;
-  onStylesChange?: (styles: CustomStyles, fonts: ProjectFont[]) => void;
+  fileActions?: ProjectTabActions;
+  onManageStyles?: () => void;
   onHtmlChange: (html: string) => void;
   onRecoveryApplied?: () => void;
   onSteps: (steps: unknown[]) => void;
@@ -79,7 +78,7 @@ export function SceneEditor({
   footnoteMarkerStyle = "ordinal",
   recoverySteps = [],
   fileActions,
-  onStylesChange,
+  onManageStyles,
   onHtmlChange,
   onRecoveryApplied,
   onSteps,
@@ -90,7 +89,6 @@ export function SceneEditor({
   const initialHtml = migrateLegacyFootnotesHtml(html || "<p></p>");
   const lastHtml = useRef(initialHtml);
   const pendingRecovery = useRef<unknown[]>(recoverySteps);
-  const [manageOpen, setManageOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [styles, setStyles] = useState<CustomStyles | undefined>(customStyles);
   const [fonts, setFonts] = useState<ProjectFont[]>(projectFonts);
@@ -258,7 +256,7 @@ export function SceneEditor({
             editable={editable}
             styles={styles}
             fileActions={fileActions}
-            onManageStyles={() => setManageOpen(true)}
+            onManageStyles={() => onManageStyles?.()}
             onInsertImage={() => setPickerOpen(true)}
           />
         )}
@@ -333,40 +331,24 @@ export function SceneEditor({
           <LoreHoverOverlay editor={editor} cards={loreCards} />
         </div>
         {projectSlug && (
-          <>
-            <ManageStylesDialog
-              open={manageOpen}
-              onOpenChange={setManageOpen}
-              projectSlug={projectSlug}
-              styles={
-                styles || { paragraph: {}, character: {} }
-              }
-              projectFonts={fonts}
-              onSaved={(s, f) => {
-                setStyles(s);
-                setFonts(f);
-                onStylesChange?.(s, f);
-              }}
-            />
-            <AssetPicker
-              open={pickerOpen}
-              onOpenChange={setPickerOpen}
-              projectSlug={projectSlug}
-              onSelect={(img) => {
-                const src = img.url;
-                editor
-                  .chain()
-                  .focus()
-                  .insertFigure({
-                    src,
-                    alt: img.name,
-                    caption: "",
-                    align: "left",
-                  })
-                  .run();
-              }}
-            />
-          </>
+          <AssetPicker
+            open={pickerOpen}
+            onOpenChange={setPickerOpen}
+            projectSlug={projectSlug}
+            onSelect={(img) => {
+              const src = img.url;
+              editor
+                .chain()
+                .focus()
+                .insertFigure({
+                  src,
+                  alt: img.name,
+                  caption: "",
+                  align: "left",
+                })
+                .run();
+            }}
+          />
         )}
       </div>
     </EditorContextMenu>
