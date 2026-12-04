@@ -79,15 +79,15 @@ body.rq-book {
   font-weight: 600;
 }
 
-.rq-toc ol,
-.rq-toc ul.rq-toc-plain {
+/* Nested chapter lists only — do not zero padding or both UL levels flatten. */
+.rq-toc-root > li > ol,
+.rq-toc-root > li > ul.rq-toc-plain {
   margin: 0.35rem 0 0;
   padding-left: 1.25rem;
 }
 
-.rq-toc ul.rq-toc-plain {
+.rq-toc-root > li > ul.rq-toc-plain {
   list-style: none;
-  padding-left: 0;
 }
 
 .rq-toc li {
