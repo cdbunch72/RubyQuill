@@ -8,7 +8,6 @@ export type ProjectSummary = {
 
 export type StyleExportMap = {
   docx_style: string;
-  odt_style: string;
   css_class: string;
   html_tag: string;
 };

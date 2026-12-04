@@ -178,7 +178,7 @@ Default seed on project create:
 }
 ```
 
-Existing projects migrate `odt` out of `compile_targets` on open. HTML compile seeds `export/templates/book/` (editable pack) and `_exports/`.
+Existing projects migrate `odt` out of `compile_targets` and drop `export.odt_style` from `custom_styles` on open. HTML compile seeds `export/templates/book/` (editable pack) and `_exports/`.
 
 ### Export metadata
 
@@ -233,7 +233,6 @@ Word-like paragraph and character styles. Built-ins are editable but not deletab
   },
   "export": {
     "docx_style": "Normal",
-    "odt_style": "Standard",
     "css_class": "rq-normal",
     "html_tag": "p"
   }

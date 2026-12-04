@@ -25,7 +25,6 @@ def _para(
     based_on: str | None = None,
     next_style: str | None = "normal",
     docx_style: str | None = None,
-    odt_style: str | None = None,
     css_class: str | None = None,
     html_tag: str = "p",
 ) -> dict[str, Any]:
@@ -61,7 +60,6 @@ def _para(
         "attrs": attrs,
         "export": {
             "docx_style": docx_style or name,
-            "odt_style": odt_style or name.replace(" ", "_20_"),
             "css_class": css_class or f"rq-{key}",
             "html_tag": html_tag,
         },
@@ -95,7 +93,6 @@ def _char(
         "attrs": attrs,
         "export": {
             "docx_style": name,
-            "odt_style": name.replace(" ", "_20_"),
             "css_class": f"rq-char-{key}",
             "html_tag": "span",
         },
@@ -199,4 +196,10 @@ def migrate_custom_styles(existing: Any) -> dict[str, Any]:
                     bucket[key]["attrs"] = deepcopy(style["attrs"])
                 if "name" not in bucket[key]:
                     bucket[key]["name"] = style["name"]
+        # Drop legacy ODT export keys (ODT is no longer a compile target)
+        for style in bucket.values():
+            if isinstance(style, dict):
+                export = style.get("export")
+                if isinstance(export, dict):
+                    export.pop("odt_style", None)
     return out

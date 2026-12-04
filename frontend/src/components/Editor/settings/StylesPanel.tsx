@@ -31,7 +31,6 @@ function blankStyle(name: string, kind: StyleKind): NamedStyle {
     attrs: {},
     export: {
       docx_style: name,
-      odt_style: name.replace(/ /g, "_"),
       css_class:
         kind === "character" ? `rq-char-${idSlug}` : `rq-${idSlug}`,
       html_tag: kind === "character" ? "span" : "p",
@@ -352,7 +351,7 @@ export function StylesPanel({
           </summary>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {(
-              ["docx_style", "odt_style", "css_class", "html_tag"] as const
+              ["docx_style", "css_class", "html_tag"] as const
             ).map((key) => (
               <label key={key} className="block">
                 <span className="text-[11px] text-ink-500">{key}</span>
