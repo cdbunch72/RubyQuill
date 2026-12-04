@@ -16,6 +16,7 @@ from app.api import (
     config_routes,
     fonts_routes,
     lore,
+    preferences,
     projects,
     scenes,
     session_routes,
@@ -50,6 +51,7 @@ app.add_middleware(
 )
 
 app.include_router(config_routes.router)
+app.include_router(preferences.router)
 app.include_router(session_routes.router)
 app.include_router(projects.router)
 app.include_router(assets.router)

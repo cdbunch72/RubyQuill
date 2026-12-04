@@ -35,6 +35,57 @@ def test_config_get_put(settings: Settings, monkeypatch):
     assert body["lock_stale_seconds"] == 1800
 
 
+def test_preferences_and_project_typography_patch(settings: Settings, monkeypatch):
+    _patch_settings(settings, monkeypatch)
+    client = TestClient(app)
+
+    initial = client.get("/api/preferences")
+    assert initial.status_code == 200
+    assert "preferences" in initial.json()
+    assert "typography" in initial.json()["preferences"]
+
+    pref_patch = client.patch(
+        "/api/preferences",
+        json={
+            "typography": {
+                "builtin": {"ellipsis": False, "laquo": True},
+                "custom": [
+                    {"trigger": "<<", "replacement": "«", "enabled": True},
+                    {"trigger": "->", "replacement": "→", "enabled": False},
+                ],
+            }
+        },
+    )
+    assert pref_patch.status_code == 200
+    prefs = pref_patch.json()["preferences"]["typography"]
+    assert prefs["builtin"]["ellipsis"] is False
+    assert len(prefs["custom"]) == 2
+
+    created = client.post("/api/projects", json={"title": "Typography Manuscript"})
+    assert created.status_code == 200
+    slug = created.json()["project"]["slug"]
+
+    cfg_patch = client.patch(
+        f"/api/projects/{slug}/config",
+        json={
+            "typography": {
+                "builtin": {"ellipsis": True},
+                "custom": [
+                    {"trigger": "--", "replacement": "—", "enabled": True},
+                ],
+            }
+        },
+    )
+    assert cfg_patch.status_code == 200
+    typography = cfg_patch.json()["project"]["typography"]
+    assert typography["builtin"]["ellipsis"] is True
+    assert typography["custom"][0]["trigger"] == "--"
+
+    cfg_get = client.get(f"/api/projects/{slug}/config")
+    assert cfg_get.status_code == 200
+    assert cfg_get.json()["project"]["typography"]["builtin"]["ellipsis"] is True
+
+
 def test_project_open_checkpoint_flow(settings: Settings, monkeypatch):
     _patch_settings(settings, monkeypatch)
     client = TestClient(app)

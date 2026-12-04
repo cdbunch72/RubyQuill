@@ -3,6 +3,7 @@ import type {
   CheckpointResult,
   CompileJob,
   CoreFont,
+  CustomSubstitutionRule,
   CustomStyles,
   LoreCard,
   LoreCategory,
@@ -17,6 +18,8 @@ import type {
   SpellcheckResult,
   TrashItem,
   TreeNode,
+  TypographyBuiltinToggles,
+  UserPreferences,
 } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -471,12 +474,25 @@ export const api = {
       compile_targets?: string[];
       author?: string;
       title?: string;
+      typography?: {
+        builtin?: TypographyBuiltinToggles;
+        custom?: CustomSubstitutionRule[];
+      };
     }
   ) =>
     request<{ project: ProjectConfig }>(
       `/api/projects/${encodeSlug(slug)}/config`,
       { method: "PATCH", body: JSON.stringify(body) }
     ),
+
+  getPreferences: () =>
+    request<{ preferences: UserPreferences }>("/api/preferences"),
+
+  patchPreferences: (body: { typography?: UserPreferences["typography"] }) =>
+    request<{ preferences: UserPreferences }>("/api/preferences", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
 
   startCompile: (
     slug: string,

@@ -52,6 +52,50 @@ export type ProjectFont = {
 
 export type FootnoteMarkerStyle = "ordinal" | "symbol" | "id";
 
+export type TypographyBuiltinKey =
+  | "emDash"
+  | "ellipsis"
+  | "openDoubleQuote"
+  | "closeDoubleQuote"
+  | "openSingleQuote"
+  | "closeSingleQuote"
+  | "leftArrow"
+  | "rightArrow"
+  | "copyright"
+  | "trademark"
+  | "servicemark"
+  | "registeredTrademark"
+  | "oneHalf"
+  | "plusMinus"
+  | "notEqual"
+  | "laquo"
+  | "raquo"
+  | "multiplication"
+  | "superscriptTwo"
+  | "superscriptThree"
+  | "oneQuarter"
+  | "threeQuarters";
+
+export type TypographyBuiltinToggles = Partial<
+  Record<TypographyBuiltinKey, boolean>
+>;
+
+export type CustomSubstitutionRule = {
+  trigger: string;
+  replacement: string;
+  enabled: boolean;
+};
+
+export type TypographyPreferences = {
+  builtin?: TypographyBuiltinToggles;
+  custom?: CustomSubstitutionRule[];
+};
+
+export type UserPreferences = {
+  typography?: TypographyPreferences;
+  [key: string]: unknown;
+};
+
 export type ProjectConfig = {
   id: string;
   slug: string;
@@ -78,6 +122,7 @@ export type ProjectConfig = {
   compile_targets?: string[];
   custom_styles?: CustomStyles;
   project_fonts?: ProjectFont[];
+  typography?: TypographyPreferences;
   path?: string;
   [key: string]: unknown;
 };

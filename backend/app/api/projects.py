@@ -125,6 +125,7 @@ class ProjectConfigPatch(BaseModel):
     lore_bfs: Optional[dict[str, Any]] = None
     author: Optional[str] = None
     title: Optional[str] = Field(default=None, min_length=1)
+    typography: Optional[dict[str, Any]] = None
 
 
 class CommitBody(BaseModel):

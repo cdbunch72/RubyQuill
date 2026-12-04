@@ -28,6 +28,7 @@ import type {
   SceneMeta,
   TrashItem,
   TreeNode,
+  UserPreferences,
 } from "@/api/types";
 import { CompileDialog } from "@/components/Editor/CompileDialog";
 import {
@@ -306,6 +307,9 @@ export function IdeShell({
   const [projectConfig, setProjectConfig] = useState<ProjectConfig | null>(
     null
   );
+  const [userPreferences, setUserPreferences] = useState<UserPreferences | null>(
+    null
+  );
   const [compileOpen, setCompileOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
@@ -562,6 +566,23 @@ export function IdeShell({
       })
       .catch(console.error);
   }, [projectSlug]);
+
+  useEffect(() => {
+    void api
+      .getPreferences()
+      .then((res) => setUserPreferences(res.preferences))
+      .catch(console.error);
+  }, []);
+
+  useEffect(() => {
+    if (settingsOpen) return;
+    void api
+      .getPreferences()
+      .then((res) => setUserPreferences(res.preferences))
+      .catch(() => {
+        /* ignore transient errors after close */
+      });
+  }, [settingsOpen]);
 
   useEffect(() => {
     void refreshRelated().catch(console.error);
@@ -1320,7 +1341,9 @@ export function IdeShell({
         <Panel defaultSize={defaultLayout[1] ?? 50} minSize={30} order={2}>
           <div className={cn("h-full", readOnly && "opacity-90")}>
             <SceneEditor
-              key={sceneId ?? "none"}
+              key={`${sceneId ?? "none"}:${JSON.stringify(
+                projectConfig?.typography || {}
+              )}:${JSON.stringify(userPreferences?.typography || {})}`}
               html={html}
               editable={!readOnly}
               loreCards={loreCards}
@@ -1329,6 +1352,8 @@ export function IdeShell({
               projectFonts={projectFonts}
               emojiFontColor={projectConfig?.emoji_font_color}
               emojiFontMono={projectConfig?.emoji_font_mono}
+              projectTypography={projectConfig?.typography}
+              userTypography={userPreferences?.typography}
               footnoteMarkerStyle={footnoteMarkerStyle}
               recoverySteps={recoverySteps}
               fileActions={fileActions}

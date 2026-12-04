@@ -12,7 +12,12 @@ import {
   TableHeader,
 } from "@tiptap/extension-table";
 import { Placeholder } from "@tiptap/extensions";
-import type { CustomStyles, LoreCard, ProjectFont } from "@/api/types";
+import type {
+  CustomStyles,
+  LoreCard,
+  ProjectFont,
+  TypographyPreferences,
+} from "@/api/types";
 import { encodeSlug } from "@/api/client";
 import { projectFontFaceCss } from "@/fonts/core";
 import {
@@ -32,6 +37,8 @@ import { FontColor } from "./extensions/fontColor";
 import { ListStyle } from "./extensions/listStyle";
 import { Figure } from "./extensions/figure";
 import { TemplateVar } from "./extensions/templateVar";
+import { CustomSubstitutions } from "./extensions/customSubstitutions";
+import { AltX } from "./extensions/altX";
 import { FontColorPicker } from "./FontColorPicker";
 import {
   normalizeFontColor,
@@ -49,6 +56,10 @@ import {
 import { replayWalSteps } from "@/lib/walReplay";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import {
+  resolveTypography,
+  TYPOGRAPHY_BUILTIN_KEYS,
+} from "@/lib/typographyPrefs";
 
 type Props = {
   html: string;
@@ -59,6 +70,8 @@ type Props = {
   projectFonts?: ProjectFont[];
   emojiFontColor?: string;
   emojiFontMono?: string;
+  projectTypography?: TypographyPreferences;
+  userTypography?: TypographyPreferences;
   footnoteMarkerStyle?: FootnoteMarkerStyle;
   recoverySteps?: unknown[];
   fileActions?: ProjectTabActions;
@@ -79,6 +92,8 @@ export function SceneEditor({
   projectFonts = [],
   emojiFontColor,
   emojiFontMono,
+  projectTypography,
+  userTypography,
   footnoteMarkerStyle = "ordinal",
   recoverySteps = [],
   fileActions,
@@ -110,6 +125,19 @@ export function SceneEditor({
     setFonts(projectFonts);
   }, [projectFonts]);
 
+  const effectiveTypography = useMemo(
+    () => resolveTypography(userTypography, projectTypography),
+    [userTypography, projectTypography]
+  );
+
+  const typographyOptions = useMemo(() => {
+    const opts: Record<string, false> = {};
+    for (const key of TYPOGRAPHY_BUILTIN_KEYS) {
+      if (!effectiveTypography.builtin[key]) opts[key] = false;
+    }
+    return opts;
+  }, [effectiveTypography]);
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -117,7 +145,9 @@ export function SceneEditor({
         heading: { levels: [1, 2, 3] },
       }),
       ...footnoteExtensions(footnoteMarkerStyle),
-      Typography,
+      Typography.configure(typographyOptions),
+      CustomSubstitutions.configure({ rules: effectiveTypography.custom }),
+      AltX,
       Underline,
       TextAlign.configure({
         types: ["heading", "paragraph", "blockquote"],

@@ -20,6 +20,7 @@ from app.fs.fonts import (
     EMOJI_EXPORT_MODES,
 )
 from app.fs.styles import default_custom_styles, migrate_custom_styles
+from app.fs.preferences import normalize_preferences
 from app.uuid7 import uuid7_str
 
 
@@ -42,6 +43,7 @@ DEFAULT_PROJECT = {
     "imprint_logo": None,
     "custom_styles": default_custom_styles(),
     "project_fonts": [],
+    "typography": normalize_preferences({})["typography"],
     "lore_bfs": {"max_depth": 2, "max_token_budget": 4000},
 }
 
@@ -243,6 +245,12 @@ class ProjectService:
         if "project_fonts" not in data or not isinstance(data["project_fonts"], list):
             data["project_fonts"] = []
             dirty = True
+        normalized_typography = normalize_preferences(
+            {"typography": data.get("typography")}
+        )["typography"]
+        if data.get("typography") != normalized_typography:
+            data["typography"] = normalized_typography
+            dirty = True
         marker = data.get("footnote_marker_style")
         if marker not in ("ordinal", "symbol", "id"):
             data["footnote_marker_style"] = "ordinal"
@@ -332,6 +340,7 @@ class ProjectService:
             "lore_bfs",
             "author",
             "title",
+            "typography",
         }
         for key, value in patch.items():
             if key in allowed:

@@ -13,6 +13,7 @@ import { FontsPanel } from "./settings/FontsPanel";
 import { FootnotesPanel } from "./settings/FootnotesPanel";
 import { GeneralPanel } from "./settings/GeneralPanel";
 import { StylesPanel } from "./settings/StylesPanel";
+import { SubstitutionsPanel } from "./settings/SubstitutionsPanel";
 
 export type SettingsTab =
   | "general"
@@ -20,7 +21,8 @@ export type SettingsTab =
   | "styles"
   | "fonts"
   | "emoji"
-  | "footnotes";
+  | "footnotes"
+  | "substitutions";
 
 const TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
@@ -29,6 +31,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "fonts", label: "Fonts" },
   { id: "emoji", label: "Emoji" },
   { id: "footnotes", label: "Footnotes" },
+  { id: "substitutions", label: "Substitutions" },
 ];
 
 type Props = {
@@ -147,6 +150,14 @@ export function ProjectSettingsDialog({
               {tab === "footnotes" && (
                 <FootnotesPanel
                   active={open && tab === "footnotes"}
+                  projectSlug={projectSlug}
+                  config={config}
+                  onSaved={onSaved}
+                />
+              )}
+              {tab === "substitutions" && (
+                <SubstitutionsPanel
+                  active={open && tab === "substitutions"}
                   projectSlug={projectSlug}
                   config={config}
                   onSaved={onSaved}
