@@ -162,6 +162,24 @@ body.rq-book {
   font-size: 0.92rem;
 }
 
+.rq-footnote-aside {
+  margin: 0.65em 0;
+}
+
+.rq-fn-marker {
+  font-weight: 600;
+  margin-right: 0.25em;
+}
+
+.rq-fn-marker a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.rq-toc-back {
+  margin-top: 0.35rem;
+}
+
 .rq-empty {
   display: none;
 }

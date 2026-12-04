@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import unquote
 
+from app.compile.footnotes import normalize_marker_style, rewrite_footnote_markers
 from app.compile.placeholders import (
     build_glossary_html,
     escape_plain,
@@ -39,6 +40,10 @@ _API_IMAGE_RE = re.compile(
 )
 _GENERIC_CHAPTER_RE = re.compile(
     r"^chapter\s+\d+\s*$",
+    re.I,
+)
+_CHAPTER_NUM_PREFIX_RE = re.compile(
+    r"^chapter\s+\d+\s*:\s*",
     re.I,
 )
 
@@ -155,34 +160,80 @@ def _rewrite_images(
     return _IMG_SRC_RE.sub(_repl, html_text)
 
 
+def chapter_slug_source(title: str, index: int) -> str:
+    """Title text used for filename slug (no Chapter N: display prefix)."""
+    raw = (title or "").strip()
+    if not raw or _GENERIC_CHAPTER_RE.match(raw):
+        return ""
+    stripped = _CHAPTER_NUM_PREFIX_RE.sub("", raw).strip()
+    return stripped or raw
+
+
 def build_toc_html(entries: list[TocEntry], *, ordered: bool) -> str:
+    """Build TOC: section-grouped chapter lists + unnumbered back-matter block.
+
+    When ``ordered``, chapter ``<ol>`` lists use ``start`` so numbering continues
+    across sections. Back-matter entries always use a plain unnumbered list.
+    """
     if not entries:
         return '<p class="rq-toc-empty">No chapters yet.</p>'
 
     parts: list[str] = []
-    list_tag = "ol" if ordered else "ul"
-    list_class = "" if ordered else ' class="rq-toc-plain"'
-    open_list = False
+    chapter_list_open = False
+    chapter_count = 0
+    back_items: list[TocEntry] = []
 
-    def close_list() -> None:
-        nonlocal open_list
-        if open_list:
-            parts.append(f"</{list_tag}>")
-            open_list = False
+    def close_chapter_list() -> None:
+        nonlocal chapter_list_open
+        if chapter_list_open:
+            parts.append("</ol>" if ordered else "</ul>")
+            chapter_list_open = False
+
+    def open_chapter_list() -> None:
+        nonlocal chapter_list_open
+        if chapter_list_open:
+            return
+        if ordered:
+            start = chapter_count + 1
+            if start > 1:
+                parts.append(f'<ol start="{start}">')
+            else:
+                parts.append("<ol>")
+        else:
+            parts.append('<ul class="rq-toc-plain">')
+        chapter_list_open = True
 
     for entry in entries:
-        if entry.kind == "section":
-            close_list()
-            parts.append(f'<div class="rq-toc-section">{escape_plain(entry.title)}</div>')
+        if entry.kind == "back":
+            close_chapter_list()
+            back_items.append(entry)
             continue
-        if not open_list:
-            parts.append(f"<{list_tag}{list_class}>")
-            open_list = True
+        if entry.kind == "section":
+            close_chapter_list()
+            parts.append(
+                f'<div class="rq-toc-section">{escape_plain(entry.title)}</div>'
+            )
+            continue
+        # chapter
+        open_chapter_list()
+        chapter_count += 1
         href = entry.href or "#"
         parts.append(
             f'<li><a href="{escape_plain(href)}">{escape_plain(entry.title)}</a></li>'
         )
-    close_list()
+
+    close_chapter_list()
+
+    if back_items:
+        parts.append('<div class="rq-toc-section">Back Matter</div>')
+        parts.append('<ul class="rq-toc-plain rq-toc-back">')
+        for entry in back_items:
+            href = entry.href or "#"
+            parts.append(
+                f'<li><a href="{escape_plain(href)}">{escape_plain(entry.title)}</a></li>'
+            )
+        parts.append("</ul>")
+
     return "\n".join(parts)
 
 
@@ -222,6 +273,7 @@ def build_compile_ir(
     )
 
     ir = CompileIR(meta=meta, image_map=image_map)
+    marker_style = normalize_marker_style(config.get("footnote_marker_style"))
 
     # Front matter fragment
     front_parts: list[str] = []
@@ -229,6 +281,7 @@ def build_compile_ir(
         if isinstance(child, SceneNode):
             body = _read_scene_body(Path(child.path))
             body = _rewrite_images(body, image_map=image_map, used_names=used_images)
+            body = rewrite_footnote_markers(body, marker_style)
             if body:
                 front_parts.append(body)
     ir.front_matter_html = "\n".join(front_parts)
@@ -243,14 +296,24 @@ def build_compile_ir(
     used_slugs: set[str] = set()
 
     def unique_filename(prefix: str, title: str, fallback_id: str) -> tuple[str, str]:
-        base = slugify(title, fallback=slugify(fallback_id, "page"))
+        """``prefix-slug.html``, or ``prefix.html`` when title slug is empty."""
+        base = slugify(title, fallback="") if (title or "").strip() else ""
+        if not base:
+            slug = prefix
+            n = 2
+            while slug in used_slugs:
+                slug = f"{prefix}-{n}"
+                n += 1
+            used_slugs.add(slug)
+            return slug, f"{slug}.html"
         slug = base
         n = 2
-        while slug in used_slugs:
+        while f"{prefix}-{slug}" in used_slugs or slug in used_slugs:
             slug = f"{base}-{n}"
             n += 1
-        used_slugs.add(slug)
-        return slug, f"{prefix}-{slug}.html"
+        full = f"{prefix}-{slug}"
+        used_slugs.add(full)
+        return full, f"{full}.html"
 
     for section in sections:
         chapters = [
@@ -285,9 +348,12 @@ def build_compile_ir(
                 if body:
                     scene_bodies.append(body)
 
-            body_html = "\n".join(scene_bodies)
+            body_html = rewrite_footnote_markers(
+                "\n".join(scene_bodies), marker_style
+            )
+            slug_src = chapter_slug_source(chapter.title, chapter_index)
             slug, filename = unique_filename(
-                f"chapter-{chapter_index:02d}", display, chapter.id
+                f"chapter-{chapter_index:02d}", slug_src, chapter.id
             )
 
             header_zip: str | None = None
@@ -330,6 +396,7 @@ def build_compile_ir(
             continue
         body = _read_scene_body(Path(child.path))
         body = _rewrite_images(body, image_map=image_map, used_names=used_images)
+        body = rewrite_footnote_markers(body, marker_style)
         slug, filename = unique_filename("back", child.title or child.id, child.id)
         page = CompilePage(
             kind="back",

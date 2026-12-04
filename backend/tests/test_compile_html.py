@@ -11,7 +11,14 @@ from fastapi.testclient import TestClient
 
 import sys
 
-from app.compile.ir import TocEntry, build_compile_ir, build_toc_html, chapter_display_title
+from app.compile.footnotes import rewrite_footnote_markers
+from app.compile.ir import (
+    TocEntry,
+    build_compile_ir,
+    build_toc_html,
+    chapter_display_title,
+    chapter_slug_source,
+)
 from app.compile.placeholders import (
     expand_placeholders,
     normalize_var_spans_to_tokens,
@@ -22,7 +29,7 @@ from app.compile.profiles.book import render_html_book_zip
 from app.config import Settings
 from app.fs.atomic import atomic_write_text
 from app.fs.project import ProjectService
-from app.fs.tree import FolderNode, SceneNode, create_node, load_manuscript_tree
+from app.fs.tree import FolderNode, SceneNode, create_node, load_manuscript_tree, write_folder_meta
 from app.main import app
 from app.uuid7 import uuid7_str
 
@@ -65,12 +72,58 @@ def test_chapter_display_and_toc_style():
     assert not has2
     assert generic == "Chapter 1"
 
+    assert chapter_slug_source("Seattle", 4) == "Seattle"
+    assert chapter_slug_source("Chapter 1", 1) == ""
+    assert chapter_slug_source("Chapter 2: The Lore", 2) == "The Lore"
+
     toc = build_toc_html(
         [TocEntry(kind="chapter", title="Chapter 1", href="c1.html")],
         ordered=False,
     )
     assert "<ul" in toc
     assert "rq-toc-plain" in toc
+
+
+def test_toc_ol_start_and_unnumbered_back_matter():
+    toc = build_toc_html(
+        [
+            TocEntry(kind="section", title="Surviving"),
+            TocEntry(kind="chapter", title="Chapter 1: Dance", href="chapter-01-dance.html"),
+            TocEntry(kind="chapter", title="Chapter 2: Boom", href="chapter-02-boom.html"),
+            TocEntry(kind="chapter", title="Chapter 3: Grad", href="chapter-03-grad.html"),
+            TocEntry(kind="section", title="Building a Life"),
+            TocEntry(kind="chapter", title="Chapter 4: Seattle", href="chapter-04-seattle.html"),
+            TocEntry(kind="chapter", title="Chapter 5: Lore", href="chapter-05-lore.html"),
+            TocEntry(kind="back", title="Author's Note", href="back-authors-note.html"),
+        ],
+        ordered=True,
+    )
+    assert '<ol start="4">' in toc
+    assert "rq-toc-back" in toc
+    assert "Author" in toc
+    # Back matter must not sit inside a chapter <ol>
+    chapter_part, _, back_part = toc.partition("Back Matter")
+    assert "<ol" in chapter_part
+    assert "start=\"4\"" in chapter_part
+    assert "<ul" in back_part
+    assert "<ol" not in back_part
+
+
+def test_rewrite_footnote_markers_ordinal():
+    html = (
+        '<p>See this<sup data-rq-fn-ref="tms" class="rq-footnote">'
+        '<a href="#fn-tms" role="doc-noteref">[tms]</a></sup>.</p>'
+        '<div class="rq-footnotes" data-rq-footnotes="true">'
+        '<aside data-rq-fn-id="tms" id="fn-tms" role="doc-footnote" '
+        'class="rq-footnote-aside"><p>Real treatment.</p></aside>'
+        "</div>"
+    )
+    out = rewrite_footnote_markers(html, "ordinal")
+    assert ">[1]</a>" in out or ">[1]<" in out
+    assert "[tms]" not in out
+    assert 'class="rq-fn-marker"' in out
+    assert "> [1]<" in out.replace("</a>", "") or "[1]" in out
+    assert 'id="fnref-tms"' in out
 
 
 def test_ir_front_inline_back_pages(project, settings, monkeypatch):
@@ -155,6 +208,26 @@ def test_compile_zip_contents(project, settings, monkeypatch):
     root = Path(cfg["path"])
     assert (root / "export" / "templates" / "book" / "index.html").is_file()
 
+    # Rename default chapter to a real title so filename is chapter-01-<slug>.html
+    tree = load_manuscript_tree(slug)
+    chapter = tree.root.children[0].children[0]  # type: ignore[index]
+    assert isinstance(chapter, FolderNode)
+    meta = dict(chapter.meta)
+    meta["title"] = "Seattle"
+    write_folder_meta(Path(chapter.path), meta)
+
+    scene = chapter.children[0]
+    assert isinstance(scene, SceneNode)
+    atomic_write_text(
+        Path(scene.path),
+        f'<!-- rq:scene id="{scene.id}" title="{scene.title}" meta="{scene.id}.json" -->\n'
+        f'<p>Hello<sup data-rq-fn-ref="tms" class="rq-footnote">'
+        f'<a href="#fn-tms" role="doc-noteref">[tms]</a></sup></p>\n'
+        f'<div class="rq-footnotes" data-rq-footnotes="true">'
+        f'<aside data-rq-fn-id="tms" id="fn-tms" role="doc-footnote">'
+        f"<p>Note body.</p></aside></div>\n",
+    )
+
     job_id = uuid7_str()
     (root / "_exports" / job_id).mkdir(parents=True, exist_ok=True)
     zip_path = render_html_book_zip(slug, job_id=job_id, settings=settings)
@@ -163,12 +236,17 @@ def test_compile_zip_contents(project, settings, monkeypatch):
         names = set(zf.namelist())
         assert "index.html" in names
         assert "css/book.css" in names
-        assert any(n.startswith("chapter-") and n.endswith(".html") for n in names)
+        assert "chapter-01-seattle.html" in names
+        assert "chapter-01-chapter-1-seattle.html" not in names
         index = zf.read("index.html").decode("utf-8")
         assert "Test Author" in index
         assert "Contains dragons" in index
         assert "© 2026" in index
         assert "Gemstone" in index
+        chapter_html = zf.read("chapter-01-seattle.html").decode("utf-8")
+        assert "[1]" in chapter_html
+        assert "[tms]" not in chapter_html
+        assert "rq-fn-marker" in chapter_html
 
 
 def test_config_migration_drops_odt(project, settings, monkeypatch):
