@@ -7,6 +7,7 @@ import type {
 } from "@/api/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { EmojiPanel } from "./settings/EmojiPanel";
 import { ExportPanel } from "./settings/ExportPanel";
 import { FontsPanel } from "./settings/FontsPanel";
 import { FootnotesPanel } from "./settings/FootnotesPanel";
@@ -18,6 +19,7 @@ export type SettingsTab =
   | "export"
   | "styles"
   | "fonts"
+  | "emoji"
   | "footnotes";
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -25,6 +27,7 @@ const TABS: { id: SettingsTab; label: string }[] = [
   { id: "export", label: "Export" },
   { id: "styles", label: "Styles" },
   { id: "fonts", label: "Fonts" },
+  { id: "emoji", label: "Emoji" },
   { id: "footnotes", label: "Footnotes" },
 ];
 
@@ -130,6 +133,15 @@ export function ProjectSettingsDialog({
                   projectSlug={projectSlug}
                   projectFonts={projectFonts}
                   onFontsChange={onFontsChange}
+                />
+              )}
+              {tab === "emoji" && (
+                <EmojiPanel
+                  active={open && tab === "emoji"}
+                  projectSlug={projectSlug}
+                  config={config}
+                  projectFonts={projectFonts}
+                  onSaved={onSaved}
                 />
               )}
               {tab === "footnotes" && (

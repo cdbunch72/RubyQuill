@@ -28,7 +28,13 @@ upstream; see each project for the authoritative notice):
 
   Noto Emoji
     Copyright Google LLC. Licensed under OFL-1.1
-    (https://github.com/googlefonts/noto-emoji).
+    (https://github.com/googlefonts/noto-emoji). Monochrome emoji fallback.
+
+  Noto Color Emoji (COLRv1)
+    Copyright Google LLC. Licensed under OFL-1.1
+    (https://github.com/googlefonts/noto-emoji). Color emoji from the
+    upstream Noto-COLRv1 build, compressed to WOFF2 for the editor / HTML
+    embed subsetting.
 
 OFL fonts may be bundled and embedded with software. They must remain under
 the OFL; reserved font names must not be used for modified versions without

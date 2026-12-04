@@ -13,11 +13,13 @@ from app.compile.css_export import (
     collect_custom_color_classes,
     custom_color_css,
 )
+from app.compile.emoji_export import collect_emoji_clusters, resolve_emoji_fonts
 from app.compile.fonts_export import copy_fonts_for_export
 from app.compile.ir import CompileIR, CompilePage, base_placeholder_values, build_compile_ir
 from app.compile.placeholders import expand_placeholders, normalize_var_spans_to_tokens
 from app.compile.seed import ensure_export_layout, project_book_templates_dir
 from app.config import Settings, get_settings
+from app.fs.fonts import manuscript_font_family_stack
 from app.fs.paths import resolve_project
 from app.fs.project import ProjectService
 
@@ -122,6 +124,10 @@ def render_html_book_zip(
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, dest)
 
+    html_chunks = [ir.front_matter_html] + [p.body_html for p in ir.pages]
+    emoji_clusters = collect_emoji_clusters(html_chunks)
+    emoji_mono, emoji_color, _emoji_mode = resolve_emoji_fonts(config)
+
     font_css = copy_fonts_for_export(
         project_root=root,
         custom_styles=config.get("custom_styles")
@@ -131,17 +137,34 @@ def render_html_book_zip(
         if isinstance(config.get("project_fonts"), list)
         else None,
         dest_fonts_dir=work / "fonts",
+        project_config=config if isinstance(config, dict) else None,
+        emoji_clusters=emoji_clusters,
+        compile_target="html",
     )
 
-    html_chunks = [ir.front_matter_html] + [p.body_html for p in ir.pages]
+    # Inject emoji stack into the base body rule when the template still uses a short stack.
+    body_stack = manuscript_font_family_stack(
+        "Source Serif 4",
+        emoji_color=emoji_color,
+        emoji_mono=emoji_mono,
+    )
+    patched_base = base_css.replace(
+        'font-family: "Source Serif 4", Georgia, serif;',
+        f"font-family: {body_stack};",
+    )
+
     color_css = custom_color_css(collect_custom_color_classes(html_chunks))
     style_rules = build_book_style_rules(
-        config.get("custom_styles") if isinstance(config.get("custom_styles"), dict) else None
+        config.get("custom_styles")
+        if isinstance(config.get("custom_styles"), dict)
+        else None,
+        emoji_color=emoji_color,
+        emoji_mono=emoji_mono,
     )
     (work / "css" / "book.css").write_text(
         "\n\n".join(
             p
-            for p in (base_css, font_css, style_rules, color_css)
+            for p in (patched_base, font_css, style_rules, color_css)
             if p
         )
         + "\n",

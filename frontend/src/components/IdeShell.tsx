@@ -1327,6 +1327,8 @@ export function IdeShell({
               projectSlug={projectSlug}
               customStyles={customStyles}
               projectFonts={projectFonts}
+              emojiFontColor={projectConfig?.emoji_font_color}
+              emojiFontMono={projectConfig?.emoji_font_mono}
               footnoteMarkerStyle={footnoteMarkerStyle}
               recoverySteps={recoverySteps}
               fileActions={fileActions}

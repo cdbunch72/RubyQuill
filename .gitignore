@@ -231,6 +231,10 @@ frontend/dist/
 frontend/.vite/
 *.rquill
 
+# Noto Color Emoji vendor cache (WOFF2 is committed; raw TTF is not)
+frontend/public/fonts/core/NotoColorEmoji/Noto-COLRv1.ttf
+frontend/public/fonts/core/NotoColorEmoji/.cache/
+
 # Editor / OS
 .DS_Store
 .idea/

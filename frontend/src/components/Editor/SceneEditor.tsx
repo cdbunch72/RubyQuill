@@ -57,6 +57,8 @@ type Props = {
   projectSlug?: string;
   customStyles?: CustomStyles;
   projectFonts?: ProjectFont[];
+  emojiFontColor?: string;
+  emojiFontMono?: string;
   footnoteMarkerStyle?: FootnoteMarkerStyle;
   recoverySteps?: unknown[];
   fileActions?: ProjectTabActions;
@@ -75,6 +77,8 @@ export function SceneEditor({
   projectSlug,
   customStyles,
   projectFonts = [],
+  emojiFontColor,
+  emojiFontMono,
   footnoteMarkerStyle = "ordinal",
   recoverySteps = [],
   fileActions,
@@ -224,7 +228,14 @@ export function SceneEditor({
     return () => window.removeEventListener("keydown", onKey);
   }, [editable, onSave]);
 
-  const styleCss = useMemo(() => buildStylesheet(styles), [styles]);
+  const styleCss = useMemo(
+    () =>
+      buildStylesheet(styles, {
+        emojiFontColor,
+        emojiFontMono,
+      }),
+    [styles, emojiFontColor, emojiFontMono]
+  );
   const customColorCss = useMemo(() => {
     if (!editor) return "";
     return buildCustomFontColorCss(collectCustomFontColors(editor));

@@ -3,6 +3,7 @@
 ## High Value / Next Sprint
 - [ ] **Scrivenings Mode (Multi-Scene Continuous View):** View/edit a full Chapter or Section as a continuous scrollable stream with visual dividers between scenes.
 - [ ] **Milestone 4 Compiler & Export:** HTML book zip (done in slice) → `.docx` / `.epub` later; blog HTML profile; image greyscale/bw variants; polished backup/restore UX.
+- [ ] **EPUB color emoji (blackrenderer):** When `.epub` ships, render used emoji clusters from the COLRv1 Noto Color master to SVG/PNG via **blackrenderer** (Apache-2.0) and embed as images — e-readers cannot be trusted with COLRv1 fonts. Add `blackrenderer` to `backend/requirements.txt` then.
 
 ## Recovery Kit Enhancements
 - [ ] Format Story Bible cards (Characters, Locations, Lore) into an appendix in the emergency recovery HTML output.

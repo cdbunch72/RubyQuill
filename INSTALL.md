@@ -57,6 +57,20 @@ source .venv/bin/activate
 pytest -q
 ```
 
+### Regenerating Noto Color Emoji (optional)
+
+Color emoji for the editor / HTML subset master is vendored as
+`frontend/public/fonts/core/NotoColorEmoji/NotoColorEmoji.woff2` (OFL COLRv1).
+To refresh from upstream:
+
+```bash
+cd backend && source .venv/bin/activate
+pip install -r requirements.txt   # includes fonttools[woff]
+python ../scripts/vendor_noto_color_emoji.py
+```
+
+The raw `Noto-COLRv1.ttf` download is gitignored; only the WOFF2 is committed.
+
 ---
 
 ## 2. Frontend

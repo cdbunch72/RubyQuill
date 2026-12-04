@@ -16,6 +16,11 @@ def core_fonts() -> dict[str, Any]:
     return {"fonts": fonts_fs.list_core_fonts()}
 
 
+@router.get("/emoji")
+def emoji_fonts() -> dict[str, Any]:
+    return {"fonts": fonts_fs.list_emoji_fonts()}
+
+
 @router.get("/google/search")
 async def google_search(
     q: str = Query("", min_length=0),

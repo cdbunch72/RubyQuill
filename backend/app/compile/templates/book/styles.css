@@ -16,7 +16,7 @@ body.rq-book {
   padding: 2rem 1.25rem 4rem;
   background: var(--rq-page-bg);
   color: var(--rq-ink);
-  font-family: "Source Serif 4", Georgia, serif;
+  font-family: "Source Serif 4", "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", "Noto Emoji", Georgia, serif;
   line-height: 1.75;
 }
 

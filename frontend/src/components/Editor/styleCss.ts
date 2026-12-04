@@ -1,19 +1,39 @@
 import type { Editor } from "@tiptap/core";
 import type { CustomStyles, NamedStyle, StyleAttrs } from "@/api/types";
 import {
+  DEFAULT_EMOJI_FONT_COLOR,
+  DEFAULT_EMOJI_FONT_MONO,
+  manuscriptFontFamilyStack,
+} from "@/fonts/core";
+import {
   fontColorCssVar,
   isCustomHex,
   isNamedFontColor,
   normalizeFontColor,
 } from "@/lib/fontColors";
 
+export type EmojiStackOptions = {
+  emojiFontColor?: string;
+  emojiFontMono?: string;
+};
+
 /** Emit CSS only for attrs that are explicitly set (sparse / inherit model). */
-function styleRule(selector: string, style: NamedStyle): string {
+function styleRule(
+  selector: string,
+  style: NamedStyle,
+  emoji?: EmojiStackOptions
+): string {
   const a: StyleAttrs = style.attrs || {};
   const decls: string[] = [];
 
   if (Object.prototype.hasOwnProperty.call(a, "font_family") && a.font_family) {
-    decls.push(`font-family: "${a.font_family}", serif`);
+    decls.push(
+      `font-family: ${manuscriptFontFamilyStack(
+        a.font_family,
+        emoji?.emojiFontColor || DEFAULT_EMOJI_FONT_COLOR,
+        emoji?.emojiFontMono || DEFAULT_EMOJI_FONT_MONO
+      )}`
+    );
   }
   if (
     Object.prototype.hasOwnProperty.call(a, "font_size_pt") &&
@@ -84,39 +104,70 @@ function romanEmRule(selector: string): string {
 function pushStyleRules(
   rules: string[],
   selector: string,
-  style: NamedStyle
+  style: NamedStyle,
+  emoji?: EmojiStackOptions
 ): void {
-  rules.push(styleRule(selector, style));
+  rules.push(styleRule(selector, style, emoji));
   if (style.attrs?.italic === true) {
     rules.push(romanEmRule(selector));
   }
 }
 
-export function buildStylesheet(styles: CustomStyles | undefined): string {
+export function buildStylesheet(
+  styles: CustomStyles | undefined,
+  emoji?: EmojiStackOptions
+): string {
   if (!styles) return "";
   const rules: string[] = [];
   for (const [id, style] of Object.entries(styles.paragraph || {})) {
-    pushStyleRules(rules, `.prose-editor [data-rq-style="${id}"]`, style);
+    pushStyleRules(
+      rules,
+      `.prose-editor [data-rq-style="${id}"]`,
+      style,
+      emoji
+    );
     if (id === "heading_1")
-      pushStyleRules(rules, ".prose-editor h1:not([data-rq-style])", style);
+      pushStyleRules(
+        rules,
+        ".prose-editor h1:not([data-rq-style])",
+        style,
+        emoji
+      );
     if (id === "heading_2")
-      pushStyleRules(rules, ".prose-editor h2:not([data-rq-style])", style);
+      pushStyleRules(
+        rules,
+        ".prose-editor h2:not([data-rq-style])",
+        style,
+        emoji
+      );
     if (id === "heading_3")
-      pushStyleRules(rules, ".prose-editor h3:not([data-rq-style])", style);
+      pushStyleRules(
+        rules,
+        ".prose-editor h3:not([data-rq-style])",
+        style,
+        emoji
+      );
     if (id === "block_quote")
       pushStyleRules(
         rules,
         ".prose-editor blockquote:not([data-rq-style])",
-        style
+        style,
+        emoji
       );
     if (id === "normal")
-      pushStyleRules(rules, ".prose-editor p:not([data-rq-style])", style);
+      pushStyleRules(
+        rules,
+        ".prose-editor p:not([data-rq-style])",
+        style,
+        emoji
+      );
   }
   for (const [id, style] of Object.entries(styles.character || {})) {
     pushStyleRules(
       rules,
       `.prose-editor [data-rq-char-style="${id}"]`,
-      style
+      style,
+      emoji
     );
   }
   return rules.filter(Boolean).join("\n");

@@ -26,8 +26,19 @@ CORE_FONTS: list[dict[str, str]] = [
     {"family": "Open Sans", "role": "sans"},
     {"family": "Source Code Pro", "role": "mono"},
     {"family": "IBM Plex Mono", "role": "mono"},
-    {"family": "Noto Emoji", "role": "emoji"},
 ]
+
+EMOJI_FONTS: list[dict[str, str]] = [
+    {"family": "Noto Emoji", "role": "emoji_mono"},
+    {"family": "Noto Color Emoji", "role": "emoji_color"},
+]
+
+DEFAULT_EMOJI_FONT_MONO = "Noto Emoji"
+DEFAULT_EMOJI_FONT_COLOR = "Noto Color Emoji"
+DEFAULT_EMOJI_EXPORT = "auto"
+EMOJI_EXPORT_MODES = frozenset({"auto", "color", "mono"})
+
+SYSTEM_COLOR_EMOJI_FALLBACKS = ("Apple Color Emoji", "Segoe UI Emoji")
 
 _CSS_URL_RE = re.compile(
     r"url\((https://fonts\.gstatic\.com/[^)]+\.woff2)\)", re.I
@@ -39,6 +50,25 @@ _fontsource_cache: list[dict[str, Any]] | None = None
 
 def list_core_fonts() -> list[dict[str, str]]:
     return list(CORE_FONTS)
+
+
+def list_emoji_fonts() -> list[dict[str, str]]:
+    return list(EMOJI_FONTS)
+
+
+def manuscript_font_family_stack(
+    primary: str,
+    emoji_color: str = DEFAULT_EMOJI_FONT_COLOR,
+    emoji_mono: str = DEFAULT_EMOJI_FONT_MONO,
+) -> str:
+    parts = [
+        f'"{primary}"',
+        f'"{emoji_color}"',
+        *[f'"{name}"' for name in SYSTEM_COLOR_EMOJI_FALLBACKS],
+        f'"{emoji_mono}"',
+        "serif",
+    ]
+    return ", ".join(parts)
 
 
 def _family_dirname(family: str) -> str:

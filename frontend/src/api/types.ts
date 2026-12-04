@@ -62,6 +62,12 @@ export type ProjectConfig = {
   /** When true, docx/epub include font colors (HTML always does). */
   export_font_colors?: boolean;
   html_profile?: "book" | "blog";
+  /** Mono emoji fallback (print / B&W). */
+  emoji_font_mono?: string;
+  /** Color emoji font used in the editor and color export. */
+  emoji_font_color?: string;
+  /** HTML (and later color docx/epub): auto | color | mono. */
+  emoji_export?: "auto" | "color" | "mono";
   /** Export title; empty → project title at compile. */
   book_title?: string;
   content_note?: string;

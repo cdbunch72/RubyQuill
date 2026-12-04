@@ -460,6 +460,9 @@ export const api = {
       footnote_marker_style?: "ordinal" | "symbol" | "id";
       export_font_colors?: boolean;
       html_profile?: "book" | "blog";
+      emoji_font_mono?: string;
+      emoji_font_color?: string;
+      emoji_export?: "auto" | "color" | "mono";
       book_title?: string;
       content_note?: string;
       copyright?: string;

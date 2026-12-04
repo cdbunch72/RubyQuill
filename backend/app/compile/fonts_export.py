@@ -9,6 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from app.compile.css_export import collect_used_font_families
+from app.compile.emoji_export import (
+    resolve_colrv1_master,
+    resolve_emoji_export_mode,
+    resolve_emoji_fonts,
+    subset_colrv1_to_woff2,
+)
 from app.fs.fonts import CORE_FONTS
 
 # Directory names under frontend/public/fonts/core
@@ -23,6 +29,7 @@ _CORE_DIR_BY_FAMILY: dict[str, str] = {
     "Source Code Pro": "SourceCodePro",
     "IBM Plex Mono": "IBMPlexMono",
     "Noto Emoji": "NotoEmoji",
+    "Noto Color Emoji": "NotoColorEmoji",
 }
 
 
@@ -48,19 +55,35 @@ def _family_dir_name(family: str) -> str:
     return _CORE_DIR_BY_FAMILY.get(family) or re.sub(r"[^A-Za-z0-9]+", "", family)
 
 
+def _emoji_face_css(family: str, dir_name: str, file_name: str) -> str:
+    url = f"../fonts/{dir_name}/{file_name}"
+    return (
+        "@font-face {\n"
+        f"  font-family: '{family}';\n"
+        "  font-style: normal;\n"
+        "  font-weight: 400;\n"
+        "  font-display: swap;\n"
+        f"  src: url('{url}') format('woff2');\n"
+        "}"
+    )
+
+
 def copy_fonts_for_export(
     *,
     project_root: Path,
     custom_styles: dict[str, Any] | None,
     project_fonts: list[dict[str, Any]] | None,
     dest_fonts_dir: Path,
+    project_config: dict[str, Any] | None = None,
+    emoji_clusters: set[str] | None = None,
+    compile_target: str = "html",
 ) -> str:
     """Copy used fonts into dest_fonts_dir; return @font-face CSS with relative urls."""
     families = collect_used_font_families(custom_styles)
     # Always include default Normal face if none set
     if not families:
         families.add("Source Serif 4")
-    # Ensure core defaults listed in CORE_FONTS that appear stay available
+    # Manuscript styles should not list emoji as primary; strip if present
     for entry in CORE_FONTS:
         if entry["family"] in families:
             pass
@@ -85,7 +108,78 @@ def copy_fonts_for_export(
         if core_root is not None:
             css_chunks.append(_copy_core_font(core_root, family, dest_fonts_dir))
 
+    clusters = emoji_clusters or set()
+    if clusters:
+        mono_family, color_family, export_mode = resolve_emoji_fonts(project_config)
+        mode = resolve_emoji_export_mode(export_mode, target=compile_target)
+        # Mono fallback whenever emoji appear
+        if mono_family.lower() not in {f.lower() for f in families}:
+            if core_root is not None:
+                css_chunks.append(
+                    _copy_core_font(core_root, mono_family, dest_fonts_dir)
+                )
+            else:
+                proj = project_font_by_family.get(mono_family.lower())
+                if proj:
+                    css_chunks.append(
+                        _copy_project_font(
+                            project_root, proj, dest_fonts_dir, mono_family
+                        )
+                    )
+        if mode == "color":
+            css_chunks.append(
+                _embed_color_emoji_subset(
+                    core_root=core_root,
+                    project_root=project_root,
+                    project_font_by_family=project_font_by_family,
+                    dest_fonts_dir=dest_fonts_dir,
+                    color_family=color_family,
+                    clusters=clusters,
+                )
+            )
+
     return "\n".join(c for c in css_chunks if c)
+
+
+def _embed_color_emoji_subset(
+    *,
+    core_root: Path | None,
+    project_root: Path,
+    project_font_by_family: dict[str, dict[str, Any]],
+    dest_fonts_dir: Path,
+    color_family: str,
+    clusters: set[str],
+) -> str:
+    dir_name = _family_dir_name(color_family)
+    dest_dir = dest_fonts_dir / dir_name
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_file = dest_dir / "subset.woff2"
+    text = "".join(sorted(clusters))
+
+    master = resolve_colrv1_master(core_root)
+    if master is None:
+        # Project-downloaded color face: copy first file as-is (no subset)
+        proj = project_font_by_family.get(color_family.lower())
+        if proj:
+            return _copy_project_font(
+                project_root, proj, dest_fonts_dir, color_family
+            )
+        return ""
+
+    try:
+        subset_colrv1_to_woff2(
+            master_ttf_or_woff2=master,
+            text=text,
+            dest_woff2=dest_file,
+        )
+    except Exception:
+        # Fall back to full committed WOFF2 if subset fails
+        full = (core_root / "NotoColorEmoji" / "NotoColorEmoji.woff2") if core_root else None
+        if full and full.is_file():
+            shutil.copy2(full, dest_file)
+        else:
+            return ""
+    return _emoji_face_css(color_family, dir_name, "subset.woff2")
 
 
 def _copy_project_font(

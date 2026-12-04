@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.fs.fonts import (
+    DEFAULT_EMOJI_FONT_COLOR,
+    DEFAULT_EMOJI_FONT_MONO,
+    manuscript_font_family_stack,
+)
+
 PRINT_NAMED_FONT_COLORS: dict[str, str] = {
     "red": "#b42318",
     "green": "#166534",
@@ -16,10 +22,22 @@ PRINT_NAMED_FONT_COLORS: dict[str, str] = {
 }
 
 
-def _style_decls(attrs: dict[str, Any]) -> list[str]:
+def _style_decls(
+    attrs: dict[str, Any],
+    *,
+    emoji_color: str = DEFAULT_EMOJI_FONT_COLOR,
+    emoji_mono: str = DEFAULT_EMOJI_FONT_MONO,
+) -> list[str]:
     decls: list[str] = []
     if attrs.get("font_family"):
-        decls.append(f'font-family: "{attrs["font_family"]}", serif')
+        decls.append(
+            "font-family: "
+            + manuscript_font_family_stack(
+                str(attrs["font_family"]),
+                emoji_color=emoji_color,
+                emoji_mono=emoji_mono,
+            )
+        )
     if attrs.get("font_size_pt") is not None:
         decls.append(f"font-size: {attrs['font_size_pt']}pt")
     if attrs.get("font_weight") is not None:
@@ -51,8 +69,18 @@ def _style_decls(attrs: dict[str, Any]) -> list[str]:
     return decls
 
 
-def _rule(selector: str, style: dict[str, Any]) -> str:
-    decls = _style_decls(style.get("attrs") or {})
+def _rule(
+    selector: str,
+    style: dict[str, Any],
+    *,
+    emoji_color: str = DEFAULT_EMOJI_FONT_COLOR,
+    emoji_mono: str = DEFAULT_EMOJI_FONT_MONO,
+) -> str:
+    decls = _style_decls(
+        style.get("attrs") or {},
+        emoji_color=emoji_color,
+        emoji_mono=emoji_mono,
+    )
     if not decls:
         return ""
     body = "; ".join(decls) + ";"
@@ -62,7 +90,12 @@ def _rule(selector: str, style: dict[str, Any]) -> str:
     return out
 
 
-def build_book_style_rules(custom_styles: dict[str, Any] | None) -> str:
+def build_book_style_rules(
+    custom_styles: dict[str, Any] | None,
+    *,
+    emoji_color: str = DEFAULT_EMOJI_FONT_COLOR,
+    emoji_mono: str = DEFAULT_EMOJI_FONT_MONO,
+) -> str:
     if not custom_styles:
         return ""
     rules: list[str] = []
@@ -71,25 +104,88 @@ def build_book_style_rules(custom_styles: dict[str, Any] | None) -> str:
         if not isinstance(style, dict):
             continue
         css_class = (style.get("export") or {}).get("css_class") or f"rq-{style_id}"
-        rules.append(_rule(f'[data-rq-style="{style_id}"]', style))
-        rules.append(_rule(f".{css_class}", style))
+        rules.append(
+            _rule(
+                f'[data-rq-style="{style_id}"]',
+                style,
+                emoji_color=emoji_color,
+                emoji_mono=emoji_mono,
+            )
+        )
+        rules.append(
+            _rule(
+                f".{css_class}",
+                style,
+                emoji_color=emoji_color,
+                emoji_mono=emoji_mono,
+            )
+        )
         if style_id == "heading_1":
-            rules.append(_rule("h1:not([data-rq-style])", style))
+            rules.append(
+                _rule(
+                    "h1:not([data-rq-style])",
+                    style,
+                    emoji_color=emoji_color,
+                    emoji_mono=emoji_mono,
+                )
+            )
         elif style_id == "heading_2":
-            rules.append(_rule("h2:not([data-rq-style])", style))
+            rules.append(
+                _rule(
+                    "h2:not([data-rq-style])",
+                    style,
+                    emoji_color=emoji_color,
+                    emoji_mono=emoji_mono,
+                )
+            )
         elif style_id == "heading_3":
-            rules.append(_rule("h3:not([data-rq-style])", style))
+            rules.append(
+                _rule(
+                    "h3:not([data-rq-style])",
+                    style,
+                    emoji_color=emoji_color,
+                    emoji_mono=emoji_mono,
+                )
+            )
         elif style_id == "block_quote":
-            rules.append(_rule("blockquote:not([data-rq-style])", style))
+            rules.append(
+                _rule(
+                    "blockquote:not([data-rq-style])",
+                    style,
+                    emoji_color=emoji_color,
+                    emoji_mono=emoji_mono,
+                )
+            )
         elif style_id == "normal":
-            rules.append(_rule("p:not([data-rq-style])", style))
+            rules.append(
+                _rule(
+                    "p:not([data-rq-style])",
+                    style,
+                    emoji_color=emoji_color,
+                    emoji_mono=emoji_mono,
+                )
+            )
     char = custom_styles.get("character") or {}
     for style_id, style in char.items():
         if not isinstance(style, dict):
             continue
-        rules.append(_rule(f'[data-rq-char-style="{style_id}"]', style))
+        rules.append(
+            _rule(
+                f'[data-rq-char-style="{style_id}"]',
+                style,
+                emoji_color=emoji_color,
+                emoji_mono=emoji_mono,
+            )
+        )
         css_class = (style.get("export") or {}).get("css_class") or f"rq-char-{style_id}"
-        rules.append(_rule(f".{css_class}", style))
+        rules.append(
+            _rule(
+                f".{css_class}",
+                style,
+                emoji_color=emoji_color,
+                emoji_mono=emoji_mono,
+            )
+        )
 
     # Always-on theme color classes for HTML
     for name, hex_color in PRINT_NAMED_FONT_COLORS.items():

@@ -9,10 +9,42 @@ export const CORE_FONTS = [
   { family: "Open Sans", role: "sans" },
   { family: "Source Code Pro", role: "mono" },
   { family: "IBM Plex Mono", role: "mono" },
-  { family: "Noto Emoji", role: "emoji" },
+] as const;
+
+/** Emoji fallback fonts — not selectable as manuscript style faces. */
+export const EMOJI_FONTS = [
+  { family: "Noto Emoji", role: "emoji_mono" },
+  { family: "Noto Color Emoji", role: "emoji_color" },
 ] as const;
 
 export type CoreFontFamily = (typeof CORE_FONTS)[number]["family"];
+export type EmojiFontFamily = (typeof EMOJI_FONTS)[number]["family"];
+export type EmojiExportMode = "auto" | "color" | "mono";
+
+export const DEFAULT_EMOJI_FONT_MONO = "Noto Emoji";
+export const DEFAULT_EMOJI_FONT_COLOR = "Noto Color Emoji";
+export const DEFAULT_EMOJI_EXPORT: EmojiExportMode = "auto";
+
+/** System color emoji names before the mono fallback (Chrome/Firefox/Edge). */
+export const SYSTEM_COLOR_EMOJI_FALLBACKS = [
+  "Apple Color Emoji",
+  "Segoe UI Emoji",
+] as const;
+
+export function manuscriptFontFamilyStack(
+  primary: string,
+  emojiColor: string = DEFAULT_EMOJI_FONT_COLOR,
+  emojiMono: string = DEFAULT_EMOJI_FONT_MONO
+): string {
+  const parts = [
+    `"${primary}"`,
+    `"${emojiColor}"`,
+    ...SYSTEM_COLOR_EMOJI_FALLBACKS.map((f) => `"${f}"`),
+    `"${emojiMono}"`,
+    "serif",
+  ];
+  return parts.join(", ");
+}
 
 export function projectFontFaceCss(
   slugPath: string,

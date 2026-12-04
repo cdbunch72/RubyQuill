@@ -168,6 +168,9 @@ Default seed on project create:
   "compile_targets": ["html", "docx", "epub"],
   "export_font_colors": false,
   "html_profile": "book",
+  "emoji_font_mono": "Noto Emoji",
+  "emoji_font_color": "Noto Color Emoji",
+  "emoji_export": "auto",
   "content_note": "",
   "copyright": "",
   "imprint_name": "",
@@ -194,6 +197,18 @@ Existing projects migrate `odt` out of `compile_targets` and drop `export.odt_st
 ### `export_font_colors`
 
 Default `false`. Controls whether **docx / epub** include font colors at compile (later). **HTML always includes** color-only CSS for used `theme_*` / `custom_color_*` classes and for `attrs.color` on named styles.
+
+### Emoji fonts
+
+Emoji are content glyphs, not manuscript styles. Style `font_family` pickers exclude emoji faces; every style stack appends the project emoji fallbacks.
+
+| Field | Default | Notes |
+|-------|---------|--------|
+| `emoji_font_mono` | `"Noto Emoji"` | B&W / print fallback (bundled OFL). |
+| `emoji_font_color` | `"Noto Color Emoji"` | Editor always uses this; COLRv1 WOFF2 master. |
+| `emoji_export` | `"auto"` | `"auto"` → color for HTML (and later color docx/epub); `"color"` / `"mono"` force the face. HTML embed subsets COLRv1 to used emoji clusters; skip color (and mono if unused) when the book has no emoji. |
+
+`export_font_colors` controls **text** color marks for future docx/epub. It does not select emoji fonts; use `emoji_export` / `emoji_font_*` for that.
 
 Print / export palette for named tokens (light paper; same as editor light theme):
 

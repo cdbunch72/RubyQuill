@@ -114,6 +114,9 @@ class ProjectConfigPatch(BaseModel):
     compile_targets: Optional[list[str]] = None
     export_font_colors: Optional[bool] = None
     html_profile: Optional[Literal["book", "blog"]] = None
+    emoji_font_mono: Optional[str] = None
+    emoji_font_color: Optional[str] = None
+    emoji_export: Optional[Literal["auto", "color", "mono"]] = None
     book_title: Optional[str] = None
     content_note: Optional[str] = None
     copyright: Optional[str] = None

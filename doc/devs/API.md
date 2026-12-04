@@ -52,7 +52,7 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | DELETE | `/api/projects/{slug}?confirm=true` | Delete project tree; requires `confirm=true` |
 | POST | `/api/projects/restore` | Multipart: `file` (`.zip` or legacy `.rquill`), form `confirm_overwrite`, optional `new_title`. Requires `rq.project_config.json`; zip comment must be `RubyQuill-backup;…` or empty (legacy). Wrong comment / missing config → validation error; existing slug without confirm → **409** |
 | GET | `/api/projects/{slug}/backup` | Download `{slug}-YYYY-MM-DD.zip` (excludes `.rq.lock`; comment `RubyQuill-backup;v1`; includes recovery kit) |
-| GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`custom_styles`, `project_fonts`, `lore_bfs`, `compile_targets`, `export_font_colors`, `html_profile`, `content_note`, `copyright`, `imprint_*`, …) |
+| GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`custom_styles`, `project_fonts`, `lore_bfs`, `compile_targets`, `export_font_colors`, `html_profile`, `emoji_font_mono`, `emoji_font_color`, `emoji_export`, `content_note`, `copyright`, `imprint_*`, …) |
 | POST | `/api/projects/{slug}/git/commit` | Manual git checkpoint (`{ "summary" }`) |
 | POST | `/api/projects/{slug}/compile` | Start HTML compile job `{ "targets": ["html"], "profile?": "book" }` → **202-shaped** `{ job_id, job }` (**409** if busy) |
 | GET | `/api/projects/{slug}/compile/{job_id}` | Job status (`queued` / `running` / `done` / `error`) |
@@ -122,7 +122,8 @@ Prefix: `/api/projects/{slug}/lore`
 | GET | `/api/projects/{slug}/fonts` | Core + project font catalog |
 | POST | `/api/projects/{slug}/fonts/google` | Download Google Font into `assets/fonts/` |
 | DELETE | `/api/projects/{slug}/fonts/{font_id}` | Remove project font |
-| GET | `/api/fonts/core` | Bundled core font list |
+| GET | `/api/fonts/core` | Bundled manuscript core font list (no emoji) |
+| GET | `/api/fonts/emoji` | Bundled emoji fallback fonts (mono + color) |
 | GET | `/api/fonts/google/search?q=` | Search Google Fonts catalog (`limit` 1–100) |
 
 ---

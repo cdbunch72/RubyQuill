@@ -84,6 +84,7 @@ def list_fonts(slug: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {
         "core": fonts_fs.list_core_fonts(),
+        "emoji": fonts_fs.list_emoji_fonts(),
         "project_fonts": project_fonts,
     }
 

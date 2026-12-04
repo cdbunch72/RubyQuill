@@ -13,6 +13,12 @@ from app.fs.atomic import atomic_write_text
 from app.fs.gitops import init_project_repo
 from app.fs.lock import LockService
 from app.fs.paths import PROJECT_CONFIG_NAME, project_root, projects_root, title_to_slug
+from app.fs.fonts import (
+    DEFAULT_EMOJI_EXPORT,
+    DEFAULT_EMOJI_FONT_COLOR,
+    DEFAULT_EMOJI_FONT_MONO,
+    EMOJI_EXPORT_MODES,
+)
 from app.fs.styles import default_custom_styles, migrate_custom_styles
 from app.uuid7 import uuid7_str
 
@@ -26,6 +32,9 @@ DEFAULT_PROJECT = {
     "compile_targets": list(DEFAULT_COMPILE_TARGETS),
     "export_font_colors": False,
     "html_profile": "book",
+    "emoji_font_mono": DEFAULT_EMOJI_FONT_MONO,
+    "emoji_font_color": DEFAULT_EMOJI_FONT_COLOR,
+    "emoji_export": DEFAULT_EMOJI_EXPORT,
     "book_title": "",
     "content_note": "",
     "copyright": "",
@@ -244,6 +253,17 @@ class ProjectService:
         if data.get("html_profile") not in ("book", "blog"):
             data["html_profile"] = "book"
             dirty = True
+        mono = data.get("emoji_font_mono")
+        if not isinstance(mono, str) or not mono.strip():
+            data["emoji_font_mono"] = DEFAULT_EMOJI_FONT_MONO
+            dirty = True
+        color = data.get("emoji_font_color")
+        if not isinstance(color, str) or not color.strip():
+            data["emoji_font_color"] = DEFAULT_EMOJI_FONT_COLOR
+            dirty = True
+        if data.get("emoji_export") not in EMOJI_EXPORT_MODES:
+            data["emoji_export"] = DEFAULT_EMOJI_EXPORT
+            dirty = True
         for key, default in (
             ("book_title", ""),
             ("content_note", ""),
@@ -301,6 +321,9 @@ class ProjectService:
             "compile_targets",
             "export_font_colors",
             "html_profile",
+            "emoji_font_mono",
+            "emoji_font_color",
+            "emoji_export",
             "book_title",
             "content_note",
             "copyright",
