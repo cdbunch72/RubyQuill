@@ -44,4 +44,10 @@ cd backend && source .venv/bin/activate && pytest -q
 - [`doc/devs/SPEC.md`](./doc/devs/SPEC.md) — on-disk layout and file formats
 - [`doc/devs/API.md`](./doc/devs/API.md) — HTTP & WebSocket routes
 
+## License
+
+RubyQuill is [MPL-2.0](./LICENSE). Third-party dependency compatibility and
+attribution: [`THIRD_PARTY.md`](./THIRD_PARTY.md). Core fonts: OFL-1.1 under
+[`frontend/public/fonts/core/`](./frontend/public/fonts/core/).
+
 Publisher: [Gemstone Software](https://gemstone.software) · Site: [rubyquill.org](https://rubyquill.org)
