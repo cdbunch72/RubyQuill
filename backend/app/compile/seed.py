@@ -7,7 +7,7 @@ from pathlib import Path
 
 STOCK_BOOK = Path(__file__).resolve().parent / "templates" / "book"
 # Bump when stock index.html / styles.css should refresh existing projects.
-STOCK_VERSION = 4
+STOCK_VERSION = 5
 
 
 def stock_book_dir() -> Path:

@@ -122,7 +122,8 @@ def _copy_project_font(
             n += 1
         if not dest.exists():
             shutil.copy2(src, dest)
-        url = f"fonts/{safe}/{dest_name}"
+        # Paths are relative to css/book.css
+        url = f"../fonts/{safe}/{dest_name}"
         rules.append(
             "@font-face {\n"
             f"  font-family: '{family}';\n"
@@ -161,7 +162,7 @@ def _copy_core_font(core_root: Path, family: str, dest_fonts_dir: Path) -> str:
         m = re.match(r"^(\d{3})", woff.name)
         if m:
             weight = int(m.group(1))
-        url = f"fonts/{dir_name}/{woff.name}"
+        url = f"../fonts/{dir_name}/{woff.name}"
         rules.append(
             "@font-face {\n"
             f"  font-family: '{family}';\n"
@@ -215,7 +216,7 @@ def _extract_and_rewrite_core_css(
         if file_name not in copied:
             shutil.copy2(src, dest_dir / file_name)
             copied.add(file_name)
-        new_url = f"fonts/{dir_name}/{file_name}"
+        new_url = f"../fonts/{dir_name}/{file_name}"
         new_block = re.sub(
             r"url\(['\"]?[^'\")]+['\"]?\)",
             f"url('{new_url}')",

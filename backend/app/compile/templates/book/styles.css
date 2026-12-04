@@ -178,6 +178,12 @@ body.rq-book {
   margin: 0.65em 0;
 }
 
+.rq-footnote-aside p {
+  display: inline;
+  text-indent: 0;
+  margin: 0;
+}
+
 .rq-fn-marker {
   font-weight: 600;
   margin-right: 0.25em;
@@ -186,6 +192,39 @@ body.rq-book {
 .rq-fn-marker a {
   color: inherit;
   text-decoration: none;
+}
+
+.rq-figure {
+  display: flex;
+  flex-direction: column;
+  margin: 1.5rem 0;
+  text-indent: 0;
+}
+
+.rq-figure-left {
+  align-items: flex-start;
+}
+
+.rq-figure-center {
+  align-items: center;
+  text-align: center;
+}
+
+.rq-figure-right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.rq-figure img {
+  max-width: 180px;
+  height: auto;
+  display: block;
+}
+
+.rq-figure [data-rq-caption] {
+  margin-top: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--rq-muted);
 }
 
 .rq-empty {
