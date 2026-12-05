@@ -46,8 +46,16 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
 
     s = Settings(
         projects_dir=projects,
+        user_name="local_admin",
+        default_user_id="local_admin",
+        machine_name="test-host",
         lock_stale_seconds=1800,
         wal_checkpoint_interval_seconds=30,
+        wal_idle_flush_seconds=45,
+        wal_max_flush_seconds=180,
+        lock_request_timeout_seconds=45,
+        lock_sync_wait_seconds=90,
+        lock_heartbeat_disk_seconds=120,
         git_auto_commit_interval_seconds=600,
         session_cookie_max_age_seconds=30 * 24 * 3600,
         session_store_ttl_seconds=5 * 7 * 24 * 3600,
@@ -58,6 +66,7 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
 
     modules = [
         "app.config",
+        "app.auth",
         "app.fs.paths",
         "app.fs.project",
         "app.fs.lock",
@@ -71,6 +80,7 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
         "app.fs.lore",
         "app.fs.ops_wal",
         "app.fs.ops_recover",
+        "app.fs.restore_points",
         "app.main",
         "app.api.projects",
         "app.api.scenes",
@@ -83,6 +93,10 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
             monkeypatch.setattr(mod, "get_settings", _get)
 
     monkeypatch.setattr("app.config.get_settings", _get)
+    # auth imports get_settings by name at module load
+    import app.auth as auth_mod
+
+    monkeypatch.setattr(auth_mod, "get_settings", _get)
     return s
 
 

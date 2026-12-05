@@ -3,6 +3,9 @@ export type ProjectSummary = {
   slug: string;
   title: string;
   path: string;
+  custom_path?: boolean;
+  shared?: boolean;
+  owner?: string;
   updated_at?: string;
 };
 
@@ -100,7 +103,11 @@ export type ProjectConfig = {
   id: string;
   slug: string;
   title: string;
+  owner?: string;
   author?: string;
+  shared?: boolean;
+  custom_path?: boolean;
+  custom_target_path?: string;
   footnote_placement?: string;
   footnote_marker_style?: FootnoteMarkerStyle;
   /** When true, docx/epub include font colors (HTML always does). */
@@ -155,11 +162,16 @@ export type CoreFont = {
 };
 
 export type LockInfo = {
+  lock_id?: string;
   user_id: string;
+  machine_name?: string;
   session_id: string;
   tab_id: string;
   acquired_at: string;
   heartbeat_at: string;
+  yielded_to_req_id?: string | null;
+  denied_req_id?: string | null;
+  yield_git_sha?: string | null;
 };
 
 export type TreeNode = {
@@ -189,6 +201,12 @@ export type ManuscriptTree = {
   back_matter?: TreeNode;
 };
 
+export type GitConflict = {
+  local_sha: string | null;
+  imported_sha: string | null;
+  conflict_branch?: string | null;
+};
+
 export type OpenProjectResult = {
   mode: "read_write" | "read_only";
   owned_by_caller: boolean;
@@ -198,7 +216,41 @@ export type OpenProjectResult = {
   caller_session_id: string;
   /** Caller's tab id (sessionStorage); lock ownership key. */
   caller_tab_id: string;
+  shared?: boolean;
+  custom_path?: boolean;
+  role?: "owner" | "editor" | string;
+  git_conflict?: GitConflict | null;
+  bundle_import?: {
+    status: string;
+    local_sha?: string | null;
+    imported_sha?: string | null;
+    conflict_branch?: string | null;
+  } | null;
   tree: ManuscriptTree;
+};
+
+export type AppConfig = {
+  projects_dir: string;
+  user_name: string;
+  machine_name: string;
+  lock_stale?: string | number;
+  lock_stale_seconds?: number;
+  wal_checkpoint_interval_seconds?: number;
+  wal_idle_flush_seconds?: number;
+  wal_max_flush_seconds?: number;
+  lock_request_timeout_seconds?: number;
+  lock_sync_wait_seconds?: number;
+  lock_heartbeat_disk_seconds?: number;
+  [key: string]: unknown;
+};
+
+export type LockRequest = {
+  req_id: string;
+  requester_user: string;
+  requester_machine: string;
+  requester_session_id: string;
+  requester_tab_id: string;
+  requested_at: string;
 };
 
 export type SceneMeta = {
@@ -227,7 +279,7 @@ export type CheckpointResult = {
   git?: { committed: boolean; message: string; sha: string | null } | null;
 };
 
-export type RestoreReason = "save" | "close" | "compare" | "restore";
+export type RestoreReason = "save" | "close" | "compare" | "restore" | "yield";
 
 export type RestorePoint = {
   id: string;

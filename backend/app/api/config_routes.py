@@ -19,11 +19,18 @@ DurationValue = Union[str, int]
 
 class UpdateConfigBody(BaseModel):
     projects_dir: Optional[str] = None
+    user_name: Optional[str] = Field(default=None, min_length=1)
+    machine_name: Optional[str] = Field(default=None, min_length=1)
     lock_stale: Optional[DurationValue] = None
     session_cookie_max_age: Optional[DurationValue] = None
     session_store_ttl: Optional[DurationValue] = None
     git_auto_commit: Optional[DurationValue] = None
     wal_checkpoint_interval_seconds: Optional[int] = Field(default=None, ge=5)
+    wal_idle_flush_seconds: Optional[int] = Field(default=None, ge=5)
+    wal_max_flush_seconds: Optional[int] = Field(default=None, ge=30)
+    lock_request_timeout_seconds: Optional[int] = Field(default=None, ge=10)
+    lock_sync_wait_seconds: Optional[int] = Field(default=None, ge=30)
+    lock_heartbeat_disk_seconds: Optional[int] = Field(default=None, ge=30)
     # Legacy aliases (still accepted)
     lock_stale_seconds: Optional[int] = Field(default=None, ge=60)
     git_auto_commit_interval_seconds: Optional[int] = Field(default=None, ge=60)
@@ -43,6 +50,8 @@ def put_config(body: UpdateConfigBody) -> dict[str, Any]:
     try:
         cfg = update_app_config(updates)
     except DurationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OSError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc

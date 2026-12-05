@@ -13,6 +13,7 @@ RubyQuill is a local story IDE: a Python FastAPI backend owns the filesystem, an
 Optional:
 
 - **Git** (CLI) — not required to run RubyQuill; checkpoints use embedded [Dulwich](https://www.dulwich.io/). Install only if you want to inspect project repos from a shell.
+- **Cloud / shared folders** — create or link a project with a custom path, then enable **Shared** in Project Settings → General for multi-machine lock negotiation (history syncs via `_meta/rq-git.bundle`).
 - **Podman** (or Docker) — single-container deploy via [`Containerfile`](./Containerfile)
 
 HTML manuscript export is built into the backend (no Pandoc). DOCX/EPUB writers come later.

@@ -8,11 +8,24 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from app.auth import require_project_owner
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text
 from app.fs.gitops import init_project_repo
 from app.fs.lock import LockService
-from app.fs.paths import PROJECT_CONFIG_NAME, project_root, projects_root, title_to_slug
+from app.fs.paths import (
+    CUSTOM_PATH_POINTER,
+    PROJECT_CONFIG_NAME,
+    has_custom_path,
+    project_content_dir,
+    project_local_dir,
+    projects_root,
+    read_custom_target,
+    resolve_project,
+    title_to_slug,
+    wal_dir,
+    write_custom_path_pointer,
+)
 from app.fs.fonts import (
     DEFAULT_EMOJI_EXPORT,
     DEFAULT_EMOJI_FONT_COLOR,
@@ -28,6 +41,8 @@ DEFAULT_COMPILE_TARGETS = ["html", "docx", "epub"]
 
 DEFAULT_PROJECT = {
     "author": "local_admin",
+    "owner": "local_admin",
+    "shared": False,
     "footnote_placement": "end-of-chapter",
     "footnote_marker_style": "ordinal",
     "compile_targets": list(DEFAULT_COMPILE_TARGETS),
@@ -52,43 +67,30 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
-def create_project_layout(
-    user_id: str,
-    title: str = "Untitled Manuscript",
-    slug: str | None = None,
-    settings: Settings | None = None,
-) -> Path:
-    """Create a full RubyQuill project directory tree and initialize git."""
-    settings = settings or get_settings()
-    project_slug = slug or title_to_slug(title)
-    internal_id = uuid7_str()
-    root = project_root(project_slug, settings)
-    if root.exists():
-        raise FileExistsError(f"Project already exists: {root}")
-
+def _seed_content_tree(content: Path, title: str) -> tuple[str, str, str]:
+    """Create manuscript skeleton under ``content``. Returns section/chapter/scene ids."""
     dirs = [
-        root / "_wal",
-        root / "_meta",
-        root / "_trash",
-        root / "manuscript",
-        root / "story_bible" / "characters",
-        root / "story_bible" / "locations",
-        root / "story_bible" / "lore",
-        root / "front_matter" / "default",
-        root / "front_matter" / "variations",
-        root / "back_matter" / "default",
-        root / "back_matter" / "variations",
-        root / "assets" / "images",
-        root / "assets" / "fonts",
-        root / "_spell",
-        root / "_exports" / "jobs",
+        content / "_meta",
+        content / "_trash",
+        content / "manuscript",
+        content / "story_bible" / "characters",
+        content / "story_bible" / "locations",
+        content / "story_bible" / "lore",
+        content / "front_matter" / "default",
+        content / "front_matter" / "variations",
+        content / "back_matter" / "default",
+        content / "back_matter" / "variations",
+        content / "assets" / "images",
+        content / "assets" / "fonts",
+        content / "_spell",
+        content / "_exports" / "jobs",
     ]
     for d in dirs:
         d.mkdir(parents=True, exist_ok=True)
     from app.compile.seed import ensure_export_layout
 
-    ensure_export_layout(root)
-    (root / "_spell" / "project.dic").write_text(
+    ensure_export_layout(content)
+    (content / "_spell" / "project.dic").write_text(
         "# RubyQuill project dictionary\n", encoding="utf-8"
     )
 
@@ -96,12 +98,12 @@ def create_project_layout(
     chapter_id = uuid7_str()
     scene_id = uuid7_str()
 
-    section_dir = root / "manuscript" / section_id
+    section_dir = content / "manuscript" / section_id
     chapter_dir = section_dir / chapter_id
     chapter_dir.mkdir(parents=True, exist_ok=True)
 
     _write_json(
-        root / "manuscript" / "_folder.json",
+        content / "manuscript" / "_folder.json",
         {
             "id": "manuscript-root",
             "type": "manuscript",
@@ -132,15 +134,15 @@ def create_project_layout(
         },
     )
     _write_json(
-        root / "_trash" / "_folder.json",
+        content / "_trash" / "_folder.json",
         {"id": "trash-root", "type": "trash", "title": "Trash", "order": []},
     )
     _write_json(
-        root / "_meta" / "restore_points.json",
+        content / "_meta" / "restore_points.json",
         {"version": 1, "points": []},
     )
     _write_json(
-        root / "front_matter" / "default" / "_folder.json",
+        content / "front_matter" / "default" / "_folder.json",
         {
             "id": "front-matter-default",
             "type": "front_matter",
@@ -149,7 +151,7 @@ def create_project_layout(
         },
     )
     _write_json(
-        root / "back_matter" / "default" / "_folder.json",
+        content / "back_matter" / "default" / "_folder.json",
         {
             "id": "back-matter-default",
             "type": "back_matter",
@@ -181,6 +183,53 @@ def create_project_layout(
             "updated_at": _now_iso(),
         },
     )
+    return section_id, chapter_id, scene_id
+
+
+def create_project_layout(
+    user_id: str,
+    title: str = "Untitled Manuscript",
+    slug: str | None = None,
+    settings: Settings | None = None,
+    *,
+    custom_path: str | Path | None = None,
+    shared: bool = False,
+) -> Path:
+    """Create a full RubyQuill project and initialize git.
+
+    Returns the **content** directory path.
+    """
+    settings = settings or get_settings()
+    project_slug = slug or title_to_slug(title)
+    internal_id = uuid7_str()
+    local = project_local_dir(project_slug, settings)
+    if local.exists() and (
+        (local / PROJECT_CONFIG_NAME).is_file()
+        or (local / CUSTOM_PATH_POINTER).is_file()
+        or any(local.iterdir())
+    ):
+        raise FileExistsError(f"Project already exists: {local}")
+
+    local.mkdir(parents=True, exist_ok=True)
+    wal_dir(project_slug, settings)
+
+    if custom_path is not None:
+        content = Path(custom_path).expanduser().resolve()
+        if content.exists() and any(content.iterdir()):
+            raise FileExistsError(f"Custom path is not empty: {content}")
+        content.mkdir(parents=True, exist_ok=True)
+        write_custom_path_pointer(project_slug, content, settings)
+        if shared and not has_custom_path(project_slug, settings):
+            raise ValueError("shared=true requires a custom path")
+    else:
+        content = local
+        if shared:
+            raise ValueError(
+                "shared=true requires a custom project path "
+                "(cloud / shared folder)"
+            )
+
+    _seed_content_tree(content, title)
 
     project_doc = {
         **DEFAULT_PROJECT,
@@ -188,22 +237,89 @@ def create_project_layout(
         "slug": project_slug,
         "title": title,
         "author": user_id,
+        "owner": user_id,
+        "shared": bool(shared) if custom_path is not None else False,
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
     }
-    _write_json(root / PROJECT_CONFIG_NAME, project_doc)
+    _write_json(content / PROJECT_CONFIG_NAME, project_doc)
 
     gitignore = "\n".join(
-        [".rq.lock", "*.html.tmp", "*.json.tmp", ".DS_Store", "_exports/", ""]
+        [
+            ".rq.lock",
+            ".rq.lock.req",
+            "*.html.tmp",
+            "*.json.tmp",
+            ".DS_Store",
+            "_exports/",
+            "",
+        ]
     )
-    atomic_write_text(root / ".gitignore", gitignore)
+    atomic_write_text(content / ".gitignore", gitignore)
 
-    init_project_repo(root)
-    return root
+    init_project_repo(project_slug, author_user_id=user_id, settings=settings)
+    return content
+
+
+def link_existing_project(
+    path: str | Path,
+    settings: Settings | None = None,
+) -> dict[str, Any]:
+    """Link an existing project folder via a local custom-path pointer."""
+    settings = settings or get_settings()
+    content = Path(path).expanduser().resolve()
+    cfg_path = content / PROJECT_CONFIG_NAME
+    if not cfg_path.is_file():
+        raise FileNotFoundError(
+            f"Not a RubyQuill project (missing {PROJECT_CONFIG_NAME}): {content}"
+        )
+    with open(cfg_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    title = str(data.get("title") or content.name)
+    slug = str(data.get("slug") or title_to_slug(title))
+    # Prefer title-derived slug if stored slug is missing/invalid
+    try:
+        title_to_slug(title)  # validate title
+    except ValueError as exc:
+        raise ValueError(str(exc)) from exc
+    if not data.get("slug"):
+        slug = title_to_slug(title)
+
+    local = project_local_dir(slug, settings)
+    if local.exists() and (
+        (local / CUSTOM_PATH_POINTER).is_file()
+        or (local / PROJECT_CONFIG_NAME).is_file()
+    ):
+        existing = read_custom_target(slug, settings)
+        if existing is not None and existing == content:
+            # Already linked to this path — ensure WAL and return
+            wal_dir(slug, settings)
+            return ProjectService(settings).get(slug)
+        raise FileExistsError(f"Project slug already linked locally: {slug}")
+
+    local.mkdir(parents=True, exist_ok=True)
+    write_custom_path_pointer(slug, content, settings)
+    wal_dir(slug, settings)
+
+    # Ensure owner/shared keys exist without changing ownership
+    svc = ProjectService(settings)
+    return svc.get(slug)
 
 
 def _write_json(path: Path, data: Any) -> None:
     atomic_write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def _migrate_owner_shared(data: dict[str, Any], *, user_fallback: str) -> bool:
+    """Ensure owner/shared keys exist. Returns True if mutated."""
+    dirty = False
+    if not data.get("owner") or not isinstance(data.get("owner"), str):
+        data["owner"] = str(data.get("author") or user_fallback)
+        dirty = True
+    if not isinstance(data.get("shared"), bool):
+        data["shared"] = False
+        dirty = True
+    return dirty
 
 
 class ProjectService:
@@ -213,40 +329,73 @@ class ProjectService:
         self.settings = settings or get_settings()
 
     def list_projects(self, user_id: str | None = None) -> list[dict[str, Any]]:
-        del user_id  # reserved for v0.5 multi-user; storage is flat under projects_dir
+        del user_id
         base = projects_root(self.settings)
         projects: list[dict[str, Any]] = []
         for child in sorted(base.iterdir()):
-            pj = child / PROJECT_CONFIG_NAME
-            if child.is_dir() and pj.is_file():
-                with open(pj, encoding="utf-8") as fh:
-                    data = json.load(fh)
-                projects.append(
-                    {
-                        "id": data.get("id", child.name),
-                        "slug": data.get("slug", child.name),
-                        "title": data.get("title", child.name),
-                        "path": str(child),
-                        "updated_at": data.get("updated_at"),
-                    }
-                )
+            if not child.is_dir():
+                continue
+            slug = child.name
+            try:
+                content = project_content_dir(slug, self.settings)
+            except (ValueError, FileNotFoundError, json.JSONDecodeError):
+                continue
+            pj = content / PROJECT_CONFIG_NAME
+            if not pj.is_file():
+                continue
+            with open(pj, encoding="utf-8") as fh:
+                data = json.load(fh)
+            projects.append(
+                {
+                    "id": data.get("id", slug),
+                    "slug": data.get("slug", slug),
+                    "title": data.get("title", slug),
+                    "path": str(content),
+                    "custom_path": has_custom_path(slug, self.settings),
+                    "shared": bool(data.get("shared")),
+                    "owner": data.get("owner"),
+                    "updated_at": data.get("updated_at"),
+                }
+            )
         return projects
 
-    def create(self, user_id: str, title: str) -> dict[str, Any]:
-        root = create_project_layout(user_id, title=title, settings=self.settings)
-        with open(root / PROJECT_CONFIG_NAME, encoding="utf-8") as fh:
-            return json.load(fh)
+    def create(
+        self,
+        user_id: str,
+        title: str,
+        *,
+        custom_path: str | None = None,
+        shared: bool = False,
+    ) -> dict[str, Any]:
+        content = create_project_layout(
+            user_id,
+            title=title,
+            settings=self.settings,
+            custom_path=custom_path,
+            shared=shared,
+        )
+        with open(content / PROJECT_CONFIG_NAME, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data["path"] = str(content)
+        data["custom_path"] = custom_path is not None
+        return data
 
     def get(self, slug: str) -> dict[str, Any]:
-        root = project_root(slug, self.settings)
-        pj = root / PROJECT_CONFIG_NAME
-        if not pj.is_file():
-            raise FileNotFoundError(f"Project not found: {slug}")
+        content = resolve_project(slug, self.settings)
+        pj = content / PROJECT_CONFIG_NAME
         with open(pj, encoding="utf-8") as fh:
             data = json.load(fh)
         migrated = migrate_custom_styles(data.get("custom_styles"))
         dirty = migrated != data.get("custom_styles")
         data["custom_styles"] = migrated
+        if _migrate_owner_shared(
+            data, user_fallback=self.settings.user_name
+        ):
+            dirty = True
+        # shared without custom path is invalid — coerce off
+        if data.get("shared") and not has_custom_path(slug, self.settings):
+            data["shared"] = False
+            dirty = True
         if "project_fonts" not in data or not isinstance(data["project_fonts"], list):
             data["project_fonts"] = []
             dirty = True
@@ -300,32 +449,47 @@ class ProjectService:
             if cleaned != targets:
                 data["compile_targets"] = cleaned
                 dirty = True
-        # Ensure fonts dir exists for older projects
-        fonts = root / "assets" / "fonts"
+        fonts = content / "assets" / "fonts"
         if not fonts.is_dir():
             fonts.mkdir(parents=True, exist_ok=True)
         from app.compile.seed import ensure_export_layout
 
-        if ensure_export_layout(root):
+        if ensure_export_layout(content):
             dirty = True
-        # Ensure _exports is gitignored
-        gi = root / ".gitignore"
+        gi = content / ".gitignore"
         if gi.is_file():
             text = gi.read_text(encoding="utf-8")
+            changed = False
             if "_exports/" not in text:
-                gi.write_text(text.rstrip() + "\n_exports/\n", encoding="utf-8")
+                text = text.rstrip() + "\n_exports/\n"
+                changed = True
+            if ".rq.lock.req" not in text:
+                text = text.rstrip() + "\n.rq.lock.req\n"
+                changed = True
+            if changed:
+                gi.write_text(text, encoding="utf-8")
                 dirty = True
+        # Ensure local WAL exists
+        wal_dir(slug, self.settings)
         if dirty:
             data["updated_at"] = _now_iso()
-            # Never persist ephemeral path
-            to_store = {k: v for k, v in data.items() if k != "path"}
+            to_store = {
+                k: v
+                for k, v in data.items()
+                if k not in ("path", "custom_path", "custom_target_path")
+            }
             _write_json(pj, to_store)
-        data["path"] = str(root)
+        data["path"] = str(content)
+        data["custom_path"] = has_custom_path(slug, self.settings)
+        if data["custom_path"]:
+            data["custom_target_path"] = str(content)
         return data
 
     def update(self, slug: str, patch: dict[str, Any]) -> dict[str, Any]:
         data = self.get(slug)
         data.pop("path", None)
+        data.pop("custom_path", None)
+        data.pop("custom_target_path", None)
         allowed = {
             "custom_styles",
             "project_fonts",
@@ -346,18 +510,27 @@ class ProjectService:
             "author",
             "title",
             "typography",
+            "shared",
         }
         for key, value in patch.items():
             if key in allowed:
                 data[key] = value
+        if "shared" in patch:
+            if data.get("shared") and not has_custom_path(slug, self.settings):
+                raise ValueError(
+                    "shared=true requires a custom project path "
+                    "(cloud / shared folder)"
+                )
+            data["shared"] = bool(data.get("shared"))
         if "custom_styles" in patch:
             data["custom_styles"] = migrate_custom_styles(data["custom_styles"])
         data["updated_at"] = _now_iso()
-        root = project_root(slug, self.settings)
+        content = resolve_project(slug, self.settings)
         data.pop("path", None)
-        _write_json(root / PROJECT_CONFIG_NAME, data)
-        data["path"] = str(root)
-        return data
+        data.pop("custom_path", None)
+        data.pop("custom_target_path", None)
+        _write_json(content / PROJECT_CONFIG_NAME, data)
+        return self.get(slug)
 
     def rename(
         self,
@@ -365,33 +538,46 @@ class ProjectService:
         new_title: str,
         *,
         tab_id: str | None = None,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
-        """Rename project title and on-disk slug directory."""
+        """Rename project title and on-disk local slug directory."""
         cleaned = new_title.strip()
         if not cleaned:
             raise ValueError("title must not be empty")
+        data = self.get(slug)
+        owner = str(data.get("owner") or "")
+        if user_id is not None:
+            require_project_owner(owner)
+        elif owner:
+            require_project_owner(owner)
+
         new_slug = title_to_slug(cleaned)
-        root = project_root(slug, self.settings)
-        if not (root / PROJECT_CONFIG_NAME).is_file():
+        local = project_local_dir(slug, self.settings)
+        if not local.is_dir():
             raise FileNotFoundError(f"Project not found: {slug}")
 
         lock = LockService(self.settings).read(slug)
         if lock is not None and tab_id and lock.tab_id != tab_id:
             raise PermissionError("Cannot rename: another tab holds the lock")
 
-        target = project_root(new_slug, self.settings)
-        if new_slug != slug and target.exists():
+        target_local = project_local_dir(new_slug, self.settings)
+        if new_slug != slug and target_local.exists():
             raise FileExistsError(f"Project already exists: {new_slug}")
 
-        data = self.get(slug)
         data["title"] = cleaned
         data["slug"] = new_slug
         data["updated_at"] = _now_iso()
-        _write_json(root / PROJECT_CONFIG_NAME, data)
+        content = resolve_project(slug, self.settings)
+        to_store = {
+            k: v
+            for k, v in data.items()
+            if k not in ("path", "custom_path", "custom_target_path")
+        }
+        _write_json(content / PROJECT_CONFIG_NAME, to_store)
 
         if new_slug != slug:
-            root.rename(target)
-        return data
+            local.rename(target_local)
+        return self.get(new_slug)
 
     def delete(
         self,
@@ -399,16 +585,31 @@ class ProjectService:
         *,
         tab_id: str | None = None,
         confirm: bool = False,
+        delete_content: bool = False,
     ) -> None:
         if not confirm:
             raise ValueError("confirm=true required to delete project")
-        root = project_root(slug, self.settings)
-        if not (root / PROJECT_CONFIG_NAME).is_file():
-            raise FileNotFoundError(f"Project not found: {slug}")
+        data = self.get(slug)
+        require_project_owner(str(data.get("owner") or ""))
+
         lock = LockService(self.settings).read(slug)
         if lock is not None and tab_id and lock.tab_id != tab_id:
             raise PermissionError("Cannot delete: another tab holds the lock")
-        # Drop lock file then remove tree
-        lock_path = root / ".rq.lock"
+
+        content = resolve_project(slug, self.settings)
+        local = project_local_dir(slug, self.settings)
+        custom = has_custom_path(slug, self.settings)
+
+        lock_path = content / ".rq.lock"
         lock_path.unlink(missing_ok=True)
-        shutil.rmtree(root)
+        req_path = content / ".rq.lock.req"
+        req_path.unlink(missing_ok=True)
+
+        if custom:
+            # Always remove local pointer + WAL + local git
+            if local.is_dir():
+                shutil.rmtree(local)
+            if delete_content and content.is_dir():
+                shutil.rmtree(content)
+        else:
+            shutil.rmtree(local)

@@ -6,7 +6,7 @@ On-disk paths and schemas: [`SPEC.md`](./SPEC.md). Design overview: [`ARCHITECTU
 
 Base URL (dev): `http://127.0.0.1:8000`. Vite proxies `/api` and `/ws` from the frontend origin.
 
-Auth today: `get_current_user()` always returns local owner (`local_admin`). Cookie `rq_session` identifies the browser session store.
+Auth today: `get_current_user()` returns `{ id: user_name, machine: machine_name, role }` from `config.toml` (`role` is `owner`/`editor` per project `owner`). Cookie `rq_session` identifies the browser session store.
 
 ---
 
@@ -24,7 +24,7 @@ Auth today: `get_current_user()` always returns local owner (`local_admin`). Coo
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/config` | Read app TOML settings |
-| PUT | `/api/config` | Update settings (`projects_dir`, `lock_stale`, session cookie/TTL, `git_auto_commit`, `wal_checkpoint_interval_seconds`, …) |
+| PUT | `/api/config` | Update settings (`projects_dir`, `user_name`, `machine_name`, `lock_stale`, flush/lock timeouts, …) |
 
 ---
 
@@ -46,13 +46,14 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/projects` | List projects |
-| POST | `/api/projects` | Create (`{ "title": "..." }`); **409** if slug exists |
-| GET | `/api/projects/{slug}` | Project summary + config |
-| PATCH | `/api/projects/{slug}` | Rename (moves on-disk slug); body `{ "title", "tab_id?" }` |
-| DELETE | `/api/projects/{slug}?confirm=true` | Delete project tree; requires `confirm=true` |
+| POST | `/api/projects` | Create (`{ "title", "custom_path?", "shared?" }`); **409** if slug exists; `shared` requires `custom_path` |
+| POST | `/api/projects/link` | Link existing folder (`{ "path" }`); writes local `.rq.custom.path.json` |
+| GET | `/api/projects/{slug}` | Project summary + config (`owner`, `shared`, `custom_path`, …) |
+| PATCH | `/api/projects/{slug}` | Rename (owner-only); body `{ "title", "tab_id?" }` |
+| DELETE | `/api/projects/{slug}?confirm=true` | Delete (owner-only); requires `confirm=true` |
 | POST | `/api/projects/restore` | Multipart: `file` (`.zip` or legacy `.rquill`), form `confirm_overwrite`, optional `new_title`. Requires `rq.project_config.json`; zip comment must be `RubyQuill-backup;…` or empty (legacy). Wrong comment / missing config → validation error; existing slug without confirm → **409** |
 | GET | `/api/projects/{slug}/backup` | Download `{slug}-YYYY-MM-DD.zip` (excludes `.rq.lock`; comment `RubyQuill-backup;v1`; includes recovery kit) |
-| GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`custom_styles`, `project_fonts`, `lore_bfs`, `compile_targets`, `export_font_colors`, `html_profile`, `emoji_font_mono`, `emoji_font_color`, `emoji_export`, `content_note`, `copyright`, `imprint_*`, …) |
+| GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`author`, `shared`, `custom_styles`, `project_fonts`, …). `shared=true` requires custom path |
 | POST | `/api/projects/{slug}/git/commit` | Manual git checkpoint (`{ "summary" }`) |
 | POST | `/api/projects/{slug}/compile` | Start HTML compile job `{ "targets": ["html"], "profile?": "book" }` → **202-shaped** `{ job_id, job }` (**409** if busy) |
 | GET | `/api/projects/{slug}/compile/{job_id}` | Job status (`queued` / `running` / `done` / `error`) |
@@ -63,7 +64,7 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/api/projects/{slug}/restore-points` | List RPs newest-first (`created_at` UTC `Z`) |
-| POST | `/api/projects/{slug}/restore-points` | Create RP. Body: `{ "reason": "save\|close\|compare\|restore", "scene_id?", "body_html?", "title?", "label?" }`. Flushes scene HTML when provided, commits if dirty (`restore point: <reason>`), else points at HEAD |
+| POST | `/api/projects/{slug}/restore-points` | Create RP. Body: `{ "reason": "save\|close\|compare\|restore\|yield", "scene_id?", "body_html?", "title?", "label?" }`. Shared projects also publish `_meta/rq-git.bundle` |
 | GET | `/api/projects/{slug}/restore-points/{rp_id}/scenes/{scene_id}` | Scene HTML + meta at that RP’s `git_sha` |
 | POST | `/api/projects/{slug}/restore-points/{rp_id}/scenes/{scene_id}/restore` | Rewrite live scene from RP snapshot, checkpoint, create new RP (`reason=restore`) |
 
@@ -71,9 +72,13 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/api/projects/{slug}/open` | Acquire/resume `.rq.lock` by `tab_id`; returns mode + binder tree. Body: `{ "session_id?", "tab_id?" }` |
-| POST | `/api/projects/{slug}/lock/heartbeat` | Keep lock alive (`session_id`, `tab_id?`) |
-| POST | `/api/projects/{slug}/lock/force` | Force-acquire for this tab |
+| POST | `/api/projects/{slug}/open` | Acquire/resume `.rq.lock` by `tab_id`; returns mode + binder tree (+ `shared`, `git_conflict?`). Body: `{ "session_id?", "tab_id?" }` |
+| POST | `/api/projects/{slug}/lock/heartbeat` | Keep lock alive (`session_id`, `tab_id?`, `active?`) |
+| POST | `/api/projects/{slug}/lock/request` | Shared: create `.rq.lock.req` |
+| GET | `/api/projects/{slug}/lock/request/{req_id}` | Shared: `pending` \| `yielded` \| `denied` \| `timed_out` |
+| POST | `/api/projects/{slug}/lock/respond` | Shared: holder `{ req_id, action: yield\|deny, tab_id, scene? }` |
+| POST | `/api/projects/{slug}/lock/complete` | Shared: requester finishes after yield (+ bundle fetch) |
+| POST | `/api/projects/{slug}/lock/force` | Force-acquire (`confirmed` required when shared) |
 | POST | `/api/projects/{slug}/lock/release` | Release when this tab holds the lock |
 
 ### Binder tree

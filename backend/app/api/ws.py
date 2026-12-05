@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
@@ -23,16 +23,20 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
 
     Client -> Server:
       {"type": "hello", "session_id": "...", "tab_id": "..."}
-      {"type": "heartbeat", "session_id": "...", "tab_id": "..."}
-      {"type": "wal_steps", "scene_id": "...", "steps": [...], "parent_checkpoint": "..."}
-      {"type": "checkpoint", "scene_id": "...", "body_html": "...", "title": "..."}
+      {"type": "heartbeat", "session_id": "...", "tab_id": "...", "active": true,
+       "lock_id": "..."}
+      {"type": "wal_steps", "scene_id": "...", "steps": [...], "parent_checkpoint": "...",
+       "lock_id": "..."}
+      {"type": "checkpoint", "scene_id": "...", "body_html": "...", "title": "...",
+       "lock_id": "..."}
 
     Server -> Client:
       {"type": "hello_ack", ...}
       {"type": "heartbeat_ack", ...}
       {"type": "wal_ack", ...}
       {"type": "checkpoint_ack", ...}
-      {"type": "compile_progress", "job_id", "status", "percent", "message", ...}
+      {"type": "lock_requested", "request": {...}, "lock": {...}}
+      {"type": "compile_progress", ...}
       {"type": "error", "message": "..."}
       {"type": "lock_lost", ...}
     """
@@ -40,6 +44,9 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
     user = get_current_user()
     locks = LockService()
     scenes = SceneService()
+    caller_tab_id: Optional[str] = None
+    caller_lock_id: Optional[str] = None
+    last_notified_req: Optional[str] = None
 
     try:
         project_slug = normalize_api_slug(slug)
@@ -55,7 +62,68 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
 
     subscribe(project_slug, _on_compile)
 
+    async def _poll_lock_side_effects() -> None:
+        nonlocal last_notified_req, caller_lock_id
+        while True:
+            await asyncio.sleep(5)
+            try:
+                # Fencing check for holder
+                if caller_lock_id and locks.is_shared(project_slug):
+                    fence = locks.check_fence(project_slug, caller_lock_id)
+                    if not fence.ok:
+                        locks.quarantine_wal_on_lock_loss(project_slug)
+                        await outbound.put(
+                            {
+                                "type": "lock_lost",
+                                "mode": "read_only",
+                                "message": fence.message,
+                                "lock": fence.lock.to_dict() if fence.lock else None,
+                            }
+                        )
+                        caller_lock_id = None
+
+                # Notify holder of outstanding request
+                req = locks.read_request(project_slug)
+                lock = locks.read(project_slug)
+                if (
+                    req
+                    and lock
+                    and caller_tab_id
+                    and lock.tab_id == caller_tab_id
+                    and req.req_id != last_notified_req
+                ):
+                    last_notified_req = req.req_id
+                    await outbound.put(
+                        {
+                            "type": "lock_requested",
+                            "request": req.to_dict(),
+                            "lock": lock.to_dict(),
+                        }
+                    )
+
+                # Idle auto-yield deadline
+                auto_req = locks.maybe_auto_yield_deadline(project_slug)
+                if (
+                    auto_req
+                    and lock
+                    and caller_tab_id
+                    and lock.tab_id == caller_tab_id
+                ):
+                    await outbound.put(
+                        {
+                            "type": "lock_requested",
+                            "request": locks.read_request(project_slug).to_dict()
+                            if locks.read_request(project_slug)
+                            else {"req_id": auto_req},
+                            "lock": lock.to_dict(),
+                            "auto_yield_due": True,
+                        }
+                    )
+            except Exception:
+                continue
+
     async def _reader() -> None:
+        nonlocal caller_tab_id, caller_lock_id
         while True:
             raw = await websocket.receive_text()
             try:
@@ -68,6 +136,7 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                 if mtype == "hello":
                     sid = msg.get("session_id")
                     tid = msg.get("tab_id")
+                    caller_tab_id = tid
                     existing = locks.read(project_slug)
                     if existing is not None and tid and existing.tab_id == tid:
                         result = locks.open_project(
@@ -75,7 +144,9 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                             project_slug,
                             session_id=sid,
                             tab_id=tid,
+                            machine_name=user.get("machine", ""),
                         )
+                        caller_lock_id = result.lock.lock_id
                         await outbound.put(
                             {
                                 "type": "hello_ack",
@@ -88,6 +159,7 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                             }
                         )
                     else:
+                        caller_lock_id = None
                         await outbound.put(
                             {
                                 "type": "hello_ack",
@@ -107,7 +179,24 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                             project_slug,
                             msg["session_id"],
                             tab_id=msg.get("tab_id"),
+                            active=bool(msg.get("active", True)),
                         )
+                        if msg.get("lock_id"):
+                            caller_lock_id = msg.get("lock_id")
+                            fence = locks.check_fence(project_slug, caller_lock_id)
+                            if not fence.ok:
+                                locks.quarantine_wal_on_lock_loss(project_slug)
+                                await outbound.put(
+                                    {
+                                        "type": "lock_lost",
+                                        "mode": "read_only",
+                                        "message": fence.message,
+                                        "lock": fence.lock.to_dict()
+                                        if fence.lock
+                                        else None,
+                                    }
+                                )
+                                continue
                         await outbound.put(
                             {"type": "heartbeat_ack", "lock": lock.to_dict()}
                         )
@@ -123,6 +212,19 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                 elif mtype == "wal_steps":
                     if not msg.get("scene_id"):
                         raise ValueError("scene_id required")
+                    lid = msg.get("lock_id") or caller_lock_id
+                    fence = locks.check_fence(project_slug, lid)
+                    if not fence.ok:
+                        locks.quarantine_wal_on_lock_loss(project_slug)
+                        await outbound.put(
+                            {
+                                "type": "lock_lost",
+                                "mode": "read_only",
+                                "message": fence.message,
+                                "lock": fence.lock.to_dict() if fence.lock else None,
+                            }
+                        )
+                        continue
                     entry = scenes.append_steps(
                         user["id"],
                         project_slug,
@@ -134,6 +236,19 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                 elif mtype == "checkpoint":
                     if not msg.get("scene_id"):
                         raise ValueError("scene_id required")
+                    lid = msg.get("lock_id") or caller_lock_id
+                    fence = locks.check_fence(project_slug, lid)
+                    if not fence.ok:
+                        locks.quarantine_wal_on_lock_loss(project_slug)
+                        await outbound.put(
+                            {
+                                "type": "lock_lost",
+                                "mode": "read_only",
+                                "message": fence.message,
+                                "lock": fence.lock.to_dict() if fence.lock else None,
+                            }
+                        )
+                        continue
                     result = scenes.checkpoint(
                         user["id"],
                         project_slug,
@@ -152,6 +267,7 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
                 await outbound.put({"type": "error", "message": str(exc)})
 
     reader_task = asyncio.create_task(_reader())
+    poll_task = asyncio.create_task(_poll_lock_side_effects())
     try:
         while True:
             get_task = asyncio.create_task(outbound.get())
@@ -174,10 +290,15 @@ async def project_socket(websocket: WebSocket, slug: str) -> None:
         return
     finally:
         unsubscribe(project_slug, _on_compile)
+        poll_task.cancel()
         reader_task.cancel()
         try:
             await reader_task
         except (asyncio.CancelledError, WebSocketDisconnect):
+            pass
+        try:
+            await poll_task
+        except asyncio.CancelledError:
             pass
 
 

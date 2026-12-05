@@ -17,6 +17,7 @@ import { api, connectProjectSocket, encodeSlug } from "@/api/client";
 import type {
   CustomStyles,
   LockInfo,
+  LockRequest,
   LoreCard,
   LoreCategory,
   LoreContextHit,
@@ -32,6 +33,7 @@ import type {
   TreeNode,
   UserPreferences,
 } from "@/api/types";
+import { AppConfigDialog } from "@/components/AppConfigDialog";
 import { CompileDialog } from "@/components/Editor/CompileDialog";
 import {
   ProjectSettingsDialog,
@@ -322,6 +324,22 @@ export function IdeShell({
   const [compareChangeCount, setCompareChangeCount] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
+  const [appConfigOpen, setAppConfigOpen] = useState(false);
+  const [sharedProject] = useState(Boolean(openResult.shared));
+  const [lockId, setLockId] = useState(openResult.lock.lock_id || "");
+  const [incomingLockReq, setIncomingLockReq] = useState<LockRequest | null>(
+    null
+  );
+  const [lockReqBusy, setLockReqBusy] = useState(false);
+  const [requestingLock, setRequestingLock] = useState(false);
+  const [requestStatus, setRequestStatus] = useState<string | null>(null);
+  const [syncWarning, setSyncWarning] = useState<{
+    reqId: string;
+    holderLabel: string;
+  } | null>(null);
+  const [flushIdleMs, setFlushIdleMs] = useState(45_000);
+  const [flushMaxMs, setFlushMaxMs] = useState(180_000);
+  const [flushNonSharedMs, setFlushNonSharedMs] = useState(30_000);
   const [footnoteMarkerStyle, setFootnoteMarkerStyle] = useState<
     "ordinal" | "symbol" | "id"
   >("ordinal");
@@ -336,6 +354,9 @@ export function IdeShell({
   const wsRef = useRef<WebSocket | null>(null);
   const checkpointIdRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
+  const userActiveRef = useRef(false);
+  const lastActivityRef = useRef(Date.now());
+  const lastFlushRef = useRef(Date.now());
   const htmlRef = useRef(html);
   const sceneIdRef = useRef(sceneId);
   const modeRef = useRef(mode);
@@ -389,6 +410,19 @@ export function IdeShell({
     return () => bc?.close();
   }, [projectSlug, callerTabId]);
 
+  useEffect(() => {
+    void api
+      .getAppConfig()
+      .then((r) => {
+        setFlushIdleMs((r.config.wal_idle_flush_seconds ?? 45) * 1000);
+        setFlushMaxMs((r.config.wal_max_flush_seconds ?? 180) * 1000);
+        setFlushNonSharedMs(
+          (r.config.wal_checkpoint_interval_seconds ?? 30) * 1000
+        );
+      })
+      .catch(() => undefined);
+  }, []);
+
   // WebSocket heartbeat + WAL channel
   useEffect(() => {
     const ws = connectProjectSocket(projectSlug, {
@@ -403,22 +437,59 @@ export function IdeShell({
         );
       },
       onMessage: (data) => {
-        if (String(data.type ?? "") !== "lock_lost") return;
-        setMode("read_only");
-        const nextLock = data.lock as LockInfo | undefined;
-        if (nextLock && typeof nextLock.session_id === "string") {
-          setLock(nextLock);
+        const t = String(data.type ?? "");
+        if (t === "lock_lost") {
+          setMode("read_only");
+          setIncomingLockReq(null);
+          const nextLock = data.lock as LockInfo | undefined;
+          if (nextLock && typeof nextLock.session_id === "string") {
+            setLock(nextLock);
+          }
+          window.alert(
+            String(data.message || "Edit lock lost — switched to read-only.")
+          );
+          return;
+        }
+        if (t === "lock_requested" && mode === "read_write") {
+          const req = data.request as LockRequest | undefined;
+          if (req?.req_id) setIncomingLockReq(req);
+          if (data.auto_yield_due && req?.req_id) {
+            void (async () => {
+              try {
+                await api.respondLock(projectSlug, {
+                  req_id: req.req_id,
+                  action: "yield",
+                  tab_id: callerTabId,
+                  scene_id: sceneIdRef.current || undefined,
+                  body_html: dirtyRef.current ? htmlRef.current : undefined,
+                });
+                setMode("read_only");
+                setIncomingLockReq(null);
+              } catch (e) {
+                console.error(e);
+              }
+            })();
+          }
+        }
+        if (t === "hello_ack" && data.lock) {
+          const next = data.lock as LockInfo;
+          setLock(next);
+          if (next.lock_id) setLockId(next.lock_id);
         }
       },
     });
     wsRef.current = ws;
     const hb = window.setInterval(() => {
       if (ws.readyState === WebSocket.OPEN && mode === "read_write") {
+        const active = userActiveRef.current;
+        userActiveRef.current = false;
         ws.send(
           JSON.stringify({
             type: "heartbeat",
             session_id: callerSessionId,
             tab_id: callerTabId,
+            active,
+            lock_id: lockId || undefined,
           })
         );
       }
@@ -428,7 +499,7 @@ export function IdeShell({
       ws.close();
       wsRef.current = null;
     };
-  }, [projectSlug, callerSessionId, callerTabId, mode]);
+  }, [projectSlug, callerSessionId, callerTabId, mode, lockId]);
 
   const loadScene = useCallback(
     async (id: string) => {
@@ -707,15 +778,33 @@ export function IdeShell({
     [projectSlug, readOnly, scene?.meta.title, patchSceneCounts]
   );
 
-  // 30s auto-checkpoint when dirty
+  // Idle / max flush when dirty (shared uses cloud-friendly cadence)
   useEffect(() => {
+    const tickMs = sharedProject ? 5_000 : flushNonSharedMs;
     const t = window.setInterval(() => {
-      if (dirtyRef.current && !readOnly) {
+      if (!dirtyRef.current || readOnly) return;
+      const now = Date.now();
+      if (sharedProject) {
+        const idle = now - lastActivityRef.current >= flushIdleMs;
+        const maxed = now - lastFlushRef.current >= flushMaxMs;
+        if (idle || maxed) {
+          lastFlushRef.current = now;
+          void checkpoint();
+        }
+      } else {
+        lastFlushRef.current = now;
         void checkpoint();
       }
-    }, 30_000);
+    }, tickMs);
     return () => window.clearInterval(t);
-  }, [checkpoint, readOnly]);
+  }, [
+    checkpoint,
+    readOnly,
+    sharedProject,
+    flushIdleMs,
+    flushMaxMs,
+    flushNonSharedMs,
+  ]);
 
   const selectScene = useCallback(
     async (id: string) => {
@@ -730,15 +819,27 @@ export function IdeShell({
 
   const onHtmlChange = useCallback((next: string) => {
     dirtyRef.current = true;
+    userActiveRef.current = true;
+    lastActivityRef.current = Date.now();
     setHtml(next);
     startTransition(() => {
       setMetrics(computeMetrics(next));
     });
   }, []);
 
+  useEffect(() => {
+    if (openResult.git_conflict) {
+      window.alert(
+        "Local and imported git histories diverged. Use Revision Compare to review differences."
+      );
+    }
+  }, [openResult.git_conflict]);
+
   const onSteps = useCallback(
     (steps: unknown[]) => {
       if (readOnly || !sceneIdRef.current) return;
+      userActiveRef.current = true;
+      lastActivityRef.current = Date.now();
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(
@@ -747,6 +848,7 @@ export function IdeShell({
             scene_id: sceneIdRef.current,
             steps,
             parent_checkpoint: checkpointIdRef.current,
+            lock_id: lockId || undefined,
           })
         );
       } else {
@@ -758,7 +860,7 @@ export function IdeShell({
         );
       }
     },
-    [readOnly, projectSlug]
+    [readOnly, projectSlug, lockId]
   );
 
   const onReorder = useCallback(
@@ -1385,9 +1487,97 @@ export function IdeShell({
           <span className="truncate text-sm text-ink-500">{projectTitle}</span>
         </div>
         <div className="flex items-center gap-2">
-          {mode === "read_only" && (
+          {mode === "read_only" && !sharedProject && (
             <Button size="sm" variant="danger" onClick={() => void onForceAcquire()}>
               Force Acquire Lock
+            </Button>
+          )}
+          {mode === "read_only" && sharedProject && (
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={requestingLock}
+              onClick={() => {
+                void (async () => {
+                  setRequestingLock(true);
+                  setRequestStatus("Requesting lock…");
+                  try {
+                    const { request: req } = await api.requestLock(
+                      projectSlug,
+                      callerSessionId,
+                      callerTabId
+                    );
+                    const started = Date.now();
+                    for (;;) {
+                      const st = await api.lockRequestStatus(
+                        projectSlug,
+                        req.req_id
+                      );
+                      setRequestStatus(`Lock request: ${st.status}`);
+                      if (st.status === "yielded") {
+                        const done = await api.completeLock(projectSlug, {
+                          req_id: req.req_id,
+                          session_id: callerSessionId,
+                          tab_id: callerTabId,
+                          expected_git_sha: st.yield_git_sha || undefined,
+                        });
+                        if (done.acquired && done.lock) {
+                          setLock(done.lock);
+                          setLockId(done.lock.lock_id || "");
+                          setMode("read_write");
+                          if (done.tree) {
+                            setTree(done.tree.tree);
+                            if (done.tree.front_matter)
+                              setFrontMatter(done.tree.front_matter);
+                            if (done.tree.back_matter)
+                              setBackMatter(done.tree.back_matter);
+                          }
+                          if (sceneIdRef.current) {
+                            await loadScene(sceneIdRef.current);
+                          }
+                        } else if (done.git_conflict) {
+                          window.alert(
+                            "Git histories diverged after yield. Open Revision Compare to resolve."
+                          );
+                        }
+                        break;
+                      }
+                      if (st.status === "denied") {
+                        window.alert(
+                          `${st.lock?.user_id || "Holder"} on ${
+                            st.lock?.machine_name || "another machine"
+                          } denied the lock request.`
+                        );
+                        break;
+                      }
+                      if (st.status === "timed_out") {
+                        setSyncWarning({
+                          reqId: req.req_id,
+                          holderLabel: `${st.lock?.user_id || "unknown"} on ${
+                            st.lock?.machine_name || "remote"
+                          }`,
+                        });
+                        break;
+                      }
+                      if (Date.now() - started > 120_000) {
+                        setSyncWarning({
+                          reqId: req.req_id,
+                          holderLabel: "remote holder",
+                        });
+                        break;
+                      }
+                      await new Promise((r) => window.setTimeout(r, 2000));
+                    }
+                  } catch (e) {
+                    window.alert(e instanceof Error ? e.message : String(e));
+                  } finally {
+                    setRequestingLock(false);
+                    setRequestStatus(null);
+                  }
+                })();
+              }}
+            >
+              {requestingLock ? "Requesting…" : "Request Edit Lock"}
             </Button>
           )}
           <Button
@@ -1402,6 +1592,13 @@ export function IdeShell({
           >
             <Save className="h-3.5 w-3.5" />
             Save
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setAppConfigOpen(true)}
+          >
+            App Config
           </Button>
           <ThemeToggle />
           <Button
@@ -1608,6 +1805,130 @@ export function IdeShell({
         readOnly={readOnly}
         saving={saving}
       />
+
+      <AppConfigDialog open={appConfigOpen} onOpenChange={setAppConfigOpen} />
+
+      {incomingLockReq && mode === "read_write" && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink-900/50 px-4">
+          <div className="w-full max-w-md space-y-3 rounded-lg border border-ink-200 bg-paper p-4 shadow-lg">
+            <h2 className="font-display text-lg text-ink-900">
+              Lock requested
+            </h2>
+            <p className="text-sm text-ink-600">
+              {incomingLockReq.requester_user} on{" "}
+              {incomingLockReq.requester_machine} is requesting the edit lock.
+              Auto-yield runs when you are idle.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={lockReqBusy}
+                onClick={() => {
+                  void (async () => {
+                    setLockReqBusy(true);
+                    try {
+                      await api.respondLock(projectSlug, {
+                        req_id: incomingLockReq.req_id,
+                        action: "deny",
+                        tab_id: callerTabId,
+                      });
+                      setIncomingLockReq(null);
+                    } catch (e) {
+                      window.alert(
+                        e instanceof Error ? e.message : String(e)
+                      );
+                    } finally {
+                      setLockReqBusy(false);
+                    }
+                  })();
+                }}
+              >
+                Deny — Keep Writing
+              </Button>
+              <Button
+                size="sm"
+                disabled={lockReqBusy}
+                onClick={() => {
+                  void (async () => {
+                    setLockReqBusy(true);
+                    try {
+                      await api.respondLock(projectSlug, {
+                        req_id: incomingLockReq.req_id,
+                        action: "yield",
+                        tab_id: callerTabId,
+                        scene_id: sceneIdRef.current || undefined,
+                        body_html: dirtyRef.current
+                          ? htmlRef.current
+                          : undefined,
+                        title: scene?.meta.title,
+                      });
+                      setMode("read_only");
+                      setIncomingLockReq(null);
+                    } catch (e) {
+                      window.alert(
+                        e instanceof Error ? e.message : String(e)
+                      );
+                    } finally {
+                      setLockReqBusy(false);
+                    }
+                  })();
+                }}
+              >
+                Save & Yield Now
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {syncWarning && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink-900/50 px-4">
+          <div className="w-full max-w-md space-y-3 rounded-lg border border-ink-200 bg-paper p-4 shadow-lg">
+            <h2 className="font-display text-lg text-ink-900">
+              Cloud sync warning
+            </h2>
+            <p className="text-sm text-ink-600">
+              No response from {syncWarning.holderLabel}. That computer may be
+              asleep, or your cloud drive may be paused. Verify sync before
+              taking over the lock.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setSyncWarning(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  void (async () => {
+                    try {
+                      await onForceAcquire();
+                      setSyncWarning(null);
+                    } catch (e) {
+                      window.alert(
+                        e instanceof Error ? e.message : String(e)
+                      );
+                    }
+                  })();
+                }}
+              >
+                I Verified Cloud Sync — Take Over Lock
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {requestStatus && (
+        <div className="pointer-events-none fixed bottom-14 left-1/2 z-40 -translate-x-1/2 rounded bg-ink-900/80 px-3 py-1.5 text-xs text-paper">
+          {requestStatus}
+        </div>
+      )}
     </div>
   );
 }

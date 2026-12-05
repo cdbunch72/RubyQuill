@@ -10,15 +10,20 @@ from typing import Any, Literal, Optional
 
 from app.config import Settings, get_settings
 from app.fs.atomic import atomic_write_text, pretty_print_scene_html
-from app.fs.gitops import auto_commit, find_named_blob_at_commit, head_sha
+from app.fs.gitops import (
+    auto_commit,
+    find_named_blob_at_commit,
+    head_sha,
+    publish_git_bundle,
+)
 from app.fs.metrics import compute_metrics
-from app.fs.paths import resolve_project
+from app.fs.paths import is_project_shared, resolve_project
 from app.fs.scenes import SceneService
 from app.fs.tree import find_scene_paths
 from app.uuid7 import uuid7_str
 
-RestoreReason = Literal["save", "close", "compare", "restore"]
-VALID_REASONS = frozenset({"save", "close", "compare", "restore"})
+RestoreReason = Literal["save", "close", "compare", "restore", "yield"]
+VALID_REASONS = frozenset({"save", "close", "compare", "restore", "yield"})
 
 _INDEX_NAME = "restore_points.json"
 _HEADER_RE = re.compile(
@@ -147,7 +152,7 @@ class RestorePointService:
                 settings=self.settings,
             )
 
-        sha = head_sha(root)
+        sha = head_sha(project_slug, self.settings)
         if not sha:
             raise RuntimeError("Project has no Git HEAD for restore point")
 
@@ -170,6 +175,15 @@ class RestorePointService:
             summary=f"restore point index: {reason}",
             settings=self.settings,
         )
+        if is_project_shared(project_slug, self.settings):
+            settings = self.settings
+            publish_git_bundle(
+                project_slug,
+                user_name=user_id,
+                machine_name=settings.machine_name,
+                reason=reason,
+                settings=settings,
+            )
         return {
             **point,
             "checkpoint_id": checkpoint_id,
@@ -184,11 +198,12 @@ class RestorePointService:
         rp_id: str,
         scene_id: str,
     ) -> dict[str, Any]:
-        root = resolve_project(project_slug, self.settings)
         point = self.get_point(project_slug, rp_id)
         sha = point["git_sha"]
 
-        html_bytes = find_named_blob_at_commit(root, sha, f"{scene_id}.html")
+        html_bytes = find_named_blob_at_commit(
+            project_slug, sha, f"{scene_id}.html", self.settings
+        )
         if html_bytes is None:
             raise FileNotFoundError(
                 f"Scene {scene_id} not found at restore point {rp_id}"
@@ -197,7 +212,9 @@ class RestorePointService:
         title, body = _split_scene(raw, scene_id)
 
         meta: dict[str, Any] = {"id": scene_id, "title": title}
-        meta_bytes = find_named_blob_at_commit(root, sha, f"{scene_id}.json")
+        meta_bytes = find_named_blob_at_commit(
+            project_slug, sha, f"{scene_id}.json", self.settings
+        )
         if meta_bytes is not None:
             try:
                 loaded = json.loads(meta_bytes.decode("utf-8"))

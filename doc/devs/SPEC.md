@@ -21,12 +21,19 @@ Durations use a shared parser: bare seconds or `30m` / `12h` / `7d` / `2w` / `1y
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `projects_dir` | `$XDG_DATA_HOME/RubyQuill` | Where project folders live |
+| `projects_dir` | `$XDG_DATA_HOME/RubyQuill` | Where project folders live (machine-local roots) |
+| `user_name` | OS username or `local_admin` | Local actor id (locks, RPs, git) |
+| `machine_name` | hostname | Displayed in lock negotiation |
 | `lock_stale` | `30m` | Edit lock abandoned without heartbeat |
 | `session_cookie_max_age` | `30d` | Browser `rq_session` cookie lifetime |
 | `session_store_ttl` | `5w` | GC session JSON when `last_seen_at` older |
 | `git_auto_commit` | `10m` | Periodic git auto-checkpoint interval |
-| `wal_checkpoint_interval_seconds` | `30` | Dirty-scene HTML flush interval (plain seconds; not duration-parsed) |
+| `wal_checkpoint_interval_seconds` | `30` | Non-shared dirty-scene HTML flush interval |
+| `wal_idle_flush_seconds` | `45` | Shared: flush after typing stops |
+| `wal_max_flush_seconds` | `180` | Shared: max flush while continuously dirty |
+| `lock_request_timeout_seconds` | `45` | Shared: idle auto-yield countdown |
+| `lock_sync_wait_seconds` | `90` | Shared: wait before sync-warning force |
+| `lock_heartbeat_disk_seconds` | `120` | Shared: min interval to rewrite `.rq.lock` on disk |
 
 ### Session store payload
 
@@ -47,26 +54,42 @@ Durations use a shared parser: bare seconds or `30m` / `12h` / `7d` / `2w` / `1y
 
 ## 2. Project addressing
 
-Projects live flat under `projects_dir`, addressed by a **URL-encoded slug** of the title (`urllib.parse.quote(title, safe="")`):
+Projects are addressed by a **URL-encoded slug** of the title (`urllib.parse.quote(title, safe="")`):
 
 - `"My Novel"` → `My%20Novel`
 - `"My_Novel"` → `My_Novel` (distinct from the above)
 
-API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config.json` for future use.
+Each slug always has a **machine-local** directory under `projects_dir`. Content may live there or at a **custom path** (cloud / shared folder) pointed to by `.rq.custom.path.json`:
+
+```json
+{ "target_path": "/path/to/CloudDrive/My Novel" }
+```
+
+- `project_local_dir` → `projects_dir/<slug>/` — always contains `_wal/`; with a custom path also `.rq.custom.path.json` and `.git/`
+- `project_content_dir` → custom `target_path` if present, else `project_local_dir` — manuscript, config, locks, `_meta/`
+
+**Shared collaboration** requires both a custom path and `shared: true` in `rq.project_config.json` (default `false`). UI label: *Shared (between computers or collaborators e.g. through cloud drive)*.
+
+API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config.json`.
 
 ---
 
 ## 3. Project directory tree
 
+Default (content = local):
+
 ```text
 ~/.local/share/RubyQuill/My%20Novel/
 ├── .git/
 ├── .rq.lock                        # Active tab lock file
+├── .rq.lock.req                    # Shared: lock request semaphore
 ├── rq.project_config.json          # Project settings, styles, fonts, compile targets
-├── _wal/
+├── _wal/                           # Always machine-local (even with custom path)
 │   └── 0195f8a2-7c4b-7...ndjson    # Append-only ProseMirror Step WAL per scene
 ├── _meta/
-│   └── restore_points.json         # Intentional revision timeline (Save/Close/Compare)
+│   ├── restore_points.json         # Intentional revision timeline (Save/Close/Compare)
+│   ├── rq-git.bundle               # Shared: Dulwich git bundle
+│   └── rq-git.json                 # Shared: { git_sha, created_at, machine_name, ... }
 ├── _trash/                         # Soft-deleted scenes and lore cards (never hard-unlink)
 │   └── _folder.json
 ├── _spell/
@@ -162,7 +185,9 @@ Default seed on project create:
   "id": "0195...",
   "title": "My Novel",
   "slug": "My%20Novel",
-  "author": "local_admin",
+  "owner": "Clinton",
+  "author": "C. Bunch",
+  "shared": false,
   "created_at": "<iso8601>",
   "updated_at": "<iso8601>",
   "footnote_placement": "end-of-chapter",
@@ -183,7 +208,13 @@ Default seed on project create:
 }
 ```
 
-Existing projects migrate `odt` out of `compile_targets` and drop `export.odt_style` from `custom_styles` on open. HTML compile seeds `export/templates/book/` (editable pack) and `_exports/`.
+| Field | Notes |
+|-------|--------|
+| `owner` | Project controller (rename/delete/overwrite). Seeded at create from `user_name`. Ownership transfer is future work. |
+| `author` | Export byline (`<$author>`). Independent of lock actor. |
+| `shared` | Default `false`. Requires custom path. Enables lock negotiation + git bundle sync. |
+
+Existing projects migrate missing `owner` from `author`/`user_name`, `shared: false`, `odt` out of `compile_targets`, and drop `export.odt_style` from `custom_styles` on open.
 
 ### Export metadata
 
@@ -276,19 +307,37 @@ WOFF2 files live under `assets/fonts/<family>/`.
 
 ---
 
-## 8. Lock file (`.rq.lock`)
+## 8. Lock files (`.rq.lock` / `.rq.lock.req`)
 
 ```json
 {
-  "user_id": "local_admin",
+  "lock_id": "<uuid7>",
+  "user_id": "Clinton",
+  "machine_name": "workstation",
   "session_id": "<uuid7>",
   "tab_id": "<uuid>",
   "acquired_at": "<iso8601>",
-  "heartbeat_at": "<iso8601>"
+  "heartbeat_at": "<iso8601>",
+  "yielded_to_req_id": null,
+  "denied_req_id": null,
+  "yield_git_sha": null
 }
 ```
 
-Excluded from project backups.
+Shared request semaphore (`.rq.lock.req`), written only by the requester:
+
+```json
+{
+  "req_id": "<uuid7>",
+  "requester_user": "Clinton",
+  "requester_machine": "travel-laptop",
+  "requester_session_id": "<uuid7>",
+  "requester_tab_id": "<uuid>",
+  "requested_at": "<iso8601>"
+}
+```
+
+When `shared: true`, holders yield via restore point + `_meta/rq-git.bundle`; requesters must fetch the bundle tip before completing acquisition. `lock_id` fences every content write. Excluded from backups: `.rq.lock`, `.rq.lock.req`, `_wal/`, `.rq.custom.path.json`.
 
 ---
 

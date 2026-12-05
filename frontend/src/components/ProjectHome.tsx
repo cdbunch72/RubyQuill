@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { api, tryRestoreProject } from "@/api/client";
 import type { OpenProjectResult, ProjectSummary } from "@/api/types";
+import { AppConfigDialog } from "@/components/AppConfigDialog";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { saveBackupBlob } from "@/lib/downloadBackup";
@@ -25,6 +26,9 @@ type ConflictState = {
 export function ProjectHome({ onOpened }: Props) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [title, setTitle] = useState("");
+  const [customPath, setCustomPath] = useState("");
+  const [linkPath, setLinkPath] = useState("");
+  const [appConfigOpen, setAppConfigOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<ConflictState | null>(null);
@@ -70,7 +74,35 @@ export function ProjectHome({ onOpened }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const { project } = await api.createProject(cleaned);
+      const path = customPath.trim();
+      const { project } = await api.createProject(cleaned, {
+        custom_path: path || undefined,
+        shared: false,
+      });
+      const tabId = getTabId();
+      const result = await api.openProject(project.slug, undefined, tabId);
+      await patchAppSession({
+        open_project_slug: project.slug,
+        active_tab_id: tabId,
+      });
+      onOpened({ slug: project.slug, title: project.title, result });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const linkExisting = async () => {
+    const path = linkPath.trim();
+    if (!path) {
+      setError("Enter a path to an existing project folder");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { project } = await api.linkProject(path);
       const tabId = getTabId();
       const result = await api.openProject(project.slug, undefined, tabId);
       await patchAppSession({
@@ -230,9 +262,17 @@ export function ProjectHome({ onOpened }: Props) {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-ink-100 px-6 py-12">
-      <div className="absolute right-6 top-6">
+      <div className="absolute right-6 top-6 flex items-center gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setAppConfigOpen(true)}
+        >
+          App Config
+        </Button>
         <ThemeToggle />
       </div>
+      <AppConfigDialog open={appConfigOpen} onOpenChange={setAppConfigOpen} />
       <div className="w-full max-w-lg space-y-8">
         <div className="flex items-center gap-4">
           <img
@@ -315,6 +355,13 @@ export function ProjectHome({ onOpened }: Props) {
               if (e.key === "Enter") void create();
             }}
           />
+          <input
+            className="w-full rounded-md border border-ink-200 bg-paper px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ink-300"
+            value={customPath}
+            onChange={(e) => setCustomPath(e.target.value)}
+            placeholder="Optional: store in custom / cloud folder path"
+            disabled={busy}
+          />
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy} onClick={() => void create()}>
               Create & open
@@ -338,6 +385,30 @@ export function ProjectHome({ onOpened }: Props) {
               Restore…
             </Button>
           </div>
+        </section>
+
+        <section className="space-y-3 rounded-lg border border-ink-200 bg-paper p-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+            Link existing folder
+          </h2>
+          <p className="text-xs text-ink-500">
+            Link a project folder from disk or a cloud drive on this machine
+            (second computer). Shared lock negotiation is enabled later in
+            Project Settings → General.
+          </p>
+          <input
+            className="w-full rounded-md border border-ink-200 bg-paper px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ink-300"
+            value={linkPath}
+            onChange={(e) => setLinkPath(e.target.value)}
+            placeholder="/path/to/existing/project"
+            disabled={busy}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void linkExisting();
+            }}
+          />
+          <Button disabled={busy} onClick={() => void linkExisting()}>
+            Link & open
+          </Button>
         </section>
 
         {error && (

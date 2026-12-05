@@ -10,7 +10,7 @@ from typing import Any, Callable, Optional, TypeVar
 
 from app.auth import get_current_user
 from app.config import Settings, get_settings
-from app.fs.paths import resolve_project
+from app.fs.paths import wal_dir
 from app.uuid7 import uuid7_str
 
 T = TypeVar("T")
@@ -20,10 +20,7 @@ OPS_WAL_NAME = "ops.ndjson"
 
 def ops_wal_path(project_slug: str, *, settings: Settings | None = None) -> Path:
     settings = settings or get_settings()
-    root = resolve_project(project_slug, settings)
-    wal_dir = root / "_wal"
-    wal_dir.mkdir(parents=True, exist_ok=True)
-    return wal_dir / OPS_WAL_NAME
+    return wal_dir(project_slug, settings) / OPS_WAL_NAME
 
 
 def _append_entry(

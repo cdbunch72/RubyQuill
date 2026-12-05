@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from app.config import Settings, get_settings
-from app.fs.paths import resolve_project
+from app.fs.paths import wal_dir
 from app.uuid7 import uuid7_str
 
 
@@ -27,10 +27,7 @@ class WalService:
         self.settings = settings or get_settings()
 
     def wal_path(self, project_slug: str, scene_id: str) -> Path:
-        root = resolve_project(project_slug, self.settings)
-        wal_dir = root / "_wal"
-        wal_dir.mkdir(parents=True, exist_ok=True)
-        return wal_dir / f"{scene_id}.ndjson"
+        return wal_dir(project_slug, self.settings) / f"{scene_id}.ndjson"
 
     def append_steps(
         self,

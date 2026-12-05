@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import getpass
 import os
+import socket
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,11 @@ APP_NAME = "RubyQuill"
 
 DEFAULT_LOCK_STALE_SECONDS = 30 * 60  # 30m
 DEFAULT_WAL_CHECKPOINT_SECONDS = 30
+DEFAULT_WAL_IDLE_FLUSH_SECONDS = 45
+DEFAULT_WAL_MAX_FLUSH_SECONDS = 180
+DEFAULT_LOCK_REQUEST_TIMEOUT_SECONDS = 45
+DEFAULT_LOCK_SYNC_WAIT_SECONDS = 90
+DEFAULT_LOCK_HEARTBEAT_DISK_SECONDS = 120
 DEFAULT_GIT_AUTO_COMMIT_SECONDS = 10 * 60  # 10m
 DEFAULT_SESSION_COOKIE_MAX_AGE_SECONDS = 30 * 24 * 60 * 60  # 30d
 DEFAULT_SESSION_STORE_TTL_SECONDS = 5 * 7 * 24 * 60 * 60  # 5w
@@ -23,6 +30,23 @@ DEFAULT_LOCK_STALE = "30m"
 DEFAULT_GIT_AUTO_COMMIT = "10m"
 DEFAULT_SESSION_COOKIE_MAX_AGE = "30d"
 DEFAULT_SESSION_STORE_TTL = "5w"
+DEFAULT_USER_NAME_FALLBACK = "local_admin"
+
+
+def default_user_name() -> str:
+    try:
+        name = getpass.getuser().strip()
+    except Exception:
+        name = ""
+    return name or DEFAULT_USER_NAME_FALLBACK
+
+
+def default_machine_name() -> str:
+    try:
+        name = socket.gethostname().strip()
+    except Exception:
+        name = ""
+    return name or "localhost"
 
 
 def xdg_config_home() -> Path:
@@ -71,6 +95,12 @@ def _pick_duration(
     )
 
 
+def _int_key(raw: dict[str, Any], key: str, default: int) -> int:
+    if key in raw and raw[key] is not None:
+        return int(raw[key])
+    return default
+
+
 def resolve_app_config(raw: dict[str, Any]) -> dict[str, Any]:
     """Normalize raw TOML into display keys + resolved seconds."""
     projects = str(
@@ -102,8 +132,16 @@ def resolve_app_config(raw: dict[str, Any]) -> dict[str, Any]:
     wal = raw.get("wal_checkpoint_interval_seconds", DEFAULT_WAL_CHECKPOINT_SECONDS)
     wal_secs = int(wal)
 
+    user_name = str(raw.get("user_name") or default_user_name()).strip() or default_user_name()
+    machine_name = (
+        str(raw.get("machine_name") or default_machine_name()).strip()
+        or default_machine_name()
+    )
+
     return {
         "projects_dir": projects,
+        "user_name": user_name,
+        "machine_name": machine_name,
         "lock_stale": lock_display,
         "lock_stale_seconds": lock_secs,
         "session_cookie_max_age": cookie_display,
@@ -113,6 +151,21 @@ def resolve_app_config(raw: dict[str, Any]) -> dict[str, Any]:
         "git_auto_commit": git_display,
         "git_auto_commit_interval_seconds": git_secs,
         "wal_checkpoint_interval_seconds": wal_secs,
+        "wal_idle_flush_seconds": _int_key(
+            raw, "wal_idle_flush_seconds", DEFAULT_WAL_IDLE_FLUSH_SECONDS
+        ),
+        "wal_max_flush_seconds": _int_key(
+            raw, "wal_max_flush_seconds", DEFAULT_WAL_MAX_FLUSH_SECONDS
+        ),
+        "lock_request_timeout_seconds": _int_key(
+            raw, "lock_request_timeout_seconds", DEFAULT_LOCK_REQUEST_TIMEOUT_SECONDS
+        ),
+        "lock_sync_wait_seconds": _int_key(
+            raw, "lock_sync_wait_seconds", DEFAULT_LOCK_SYNC_WAIT_SECONDS
+        ),
+        "lock_heartbeat_disk_seconds": _int_key(
+            raw, "lock_heartbeat_disk_seconds", DEFAULT_LOCK_HEARTBEAT_DISK_SECONDS
+        ),
     }
 
 
@@ -126,6 +179,8 @@ def default_config_toml_text(projects_dir: str | None = None) -> str:
     root = str(Path(projects_dir or default_projects_dir()).expanduser())
     return (
         f'projects_dir = "{root}"\n'
+        f'# user_name = "{default_user_name()}"\n'
+        f'# machine_name = "{default_machine_name()}"\n'
         "\n"
         "# Durations: seconds, or 30m / 12h / 7d / 2w / 1y (max 1y = 365d)\n"
         f'# lock_stale = "{DEFAULT_LOCK_STALE}"\n'
@@ -134,6 +189,11 @@ def default_config_toml_text(projects_dir: str | None = None) -> str:
         f'# git_auto_commit = "{DEFAULT_GIT_AUTO_COMMIT}"\n'
         "\n"
         f"# wal_checkpoint_interval_seconds = {DEFAULT_WAL_CHECKPOINT_SECONDS}\n"
+        f"# wal_idle_flush_seconds = {DEFAULT_WAL_IDLE_FLUSH_SECONDS}\n"
+        f"# wal_max_flush_seconds = {DEFAULT_WAL_MAX_FLUSH_SECONDS}\n"
+        f"# lock_request_timeout_seconds = {DEFAULT_LOCK_REQUEST_TIMEOUT_SECONDS}\n"
+        f"# lock_sync_wait_seconds = {DEFAULT_LOCK_SYNC_WAIT_SECONDS}\n"
+        f"# lock_heartbeat_disk_seconds = {DEFAULT_LOCK_HEARTBEAT_DISK_SECONDS}\n"
     )
 
 
@@ -151,6 +211,22 @@ def load_app_config(*, create_if_missing: bool = True) -> dict[str, Any]:
     return resolve_app_config(data)
 
 
+_STRING_CONFIG_KEYS = (
+    "lock_stale",
+    "session_cookie_max_age",
+    "session_store_ttl",
+    "git_auto_commit",
+    "wal_checkpoint_interval_seconds",
+    "wal_idle_flush_seconds",
+    "wal_max_flush_seconds",
+    "lock_request_timeout_seconds",
+    "lock_sync_wait_seconds",
+    "lock_heartbeat_disk_seconds",
+    "user_name",
+    "machine_name",
+)
+
+
 def save_app_config(config: dict[str, Any]) -> Path:
     """Write config TOML. Duration knobs stored as provided (string or int)."""
     path = app_config_path()
@@ -162,14 +238,7 @@ def save_app_config(config: dict[str, Any]) -> Path:
         ),
     }
 
-    # Prefer human keys when present; drop legacy duplicates from payload.
-    for key in (
-        "lock_stale",
-        "session_cookie_max_age",
-        "session_store_ttl",
-        "git_auto_commit",
-        "wal_checkpoint_interval_seconds",
-    ):
+    for key in _STRING_CONFIG_KEYS:
         if key in config and config[key] is not None:
             payload[key] = config[key]
 
@@ -237,10 +306,22 @@ def update_app_config(updates: dict[str, Any]) -> dict[str, Any]:
             parse_duration(value)
             raw["session_store_ttl"] = value
             raw.pop("session_store_ttl_seconds", None)
-        elif key == "wal_checkpoint_interval_seconds":
+        elif key in (
+            "wal_checkpoint_interval_seconds",
+            "wal_idle_flush_seconds",
+            "wal_max_flush_seconds",
+            "lock_request_timeout_seconds",
+            "lock_sync_wait_seconds",
+            "lock_heartbeat_disk_seconds",
+        ):
             raw[key] = int(value)
         elif key == "projects_dir":
             raw[key] = str(Path(str(value)).expanduser())
+        elif key in ("user_name", "machine_name"):
+            cleaned = str(value).strip()
+            if not cleaned:
+                raise ValueError(f"{key} must not be empty")
+            raw[key] = cleaned
         else:
             raw[key] = value
 

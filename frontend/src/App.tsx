@@ -43,7 +43,8 @@ export default function App() {
     const forced = await api.forceLock(
       session.slug,
       session.result.caller_session_id,
-      tabId
+      tabId,
+      true
     );
     try {
       const bc = new BroadcastChannel("rq-lock");

@@ -20,8 +20,7 @@ def _opening_scene(project: dict) -> tuple[str, str]:
 
 def test_create_restore_point_clean_reuses_head(project: dict, user_id: str, settings):
     slug = project["slug"]
-    root = settings.projects_dir / slug
-    before = head_sha(root)
+    before = head_sha(slug, settings)
     assert before
 
     svc = RestorePointService(settings)
@@ -41,8 +40,7 @@ def test_create_restore_point_dirty_commits_new_sha(
     project: dict, user_id: str, settings
 ):
     slug, scene_id = _opening_scene(project)
-    root = settings.projects_dir / slug
-    before = head_sha(root)
+    before = head_sha(slug, settings)
 
     svc = RestorePointService(settings)
     body = "<p>The sky cracked open.</p><p>Vaelen drew his blade.</p>"

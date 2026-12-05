@@ -30,11 +30,14 @@ On-disk layouts and schemas: [`SPEC.md`](./SPEC.md). HTTP/WebSocket contracts: [
 
 - Browser cookie `rq_session` (HttpOnly, SameSite=Lax) identifies the browser; each tab keeps a distinct `tab_id` in `sessionStorage`. Cookie lifetime is independent of lock stale.
 - App-wide session store under XDG (see SPEC). `GET`/`POST` `/api/session` ensures cookie + store; lazy GC by `session_store_ttl`; `PATCH` refreshes `last_seen_at` and optional tab/project fields.
-- On project open, backend verifies `.rq.lock`. **One writer only** — ownership by `tab_id`. Same-tab reload resumes write; a second tab opens **read-only** with “Force Acquire Lock.”
-- Heartbeat / WS `hello` send `{ session_id, tab_id }`. Lock is **stale** after `lock_stale` without heartbeat (default 30m).
+- Local identity: `config.toml` `user_name` / `machine_name`. Project **`owner`** gates rename/delete/overwrite; edit lock does not transfer ownership (transfer is future work).
+- On project open, backend verifies `.rq.lock`. **One writer only** — ownership by `tab_id`. Same-tab reload resumes write; a second tab opens **read-only**.
+- **Default or custom path with `shared: false`:** “Force Acquire Lock.”
+- **Custom path + `shared: true`:** Request/Yield/Deny via `.rq.lock.req`; force only after sync-warning or stale; `lock_id` fencing; Dulwich `_meta/rq-git.bundle` on RP/yield.
+- Heartbeat / WS send `{ session_id, tab_id, active? }`. Shared mode rewrites disk `heartbeat_at` only when active (throttled). Lock is **stale** after `lock_stale` (default 30m).
 - **Close / switch:** checkpoint (git on explicit Save/Close), `POST .../lock/release`, tear down WS, clear app session project. `beforeunload` best-effort beacon flush when holding the lock.
 
-Lock file shape: [`SPEC.md`](./SPEC.md#8-lock-file-rqlock).
+Lock file shape: [`SPEC.md`](./SPEC.md#8-lock-files-rqlock--rqlockreq).
 
 ---
 

@@ -13,11 +13,20 @@ from typing import Any, BinaryIO
 
 from app.config import Settings, get_settings
 from app.fs.paths import (
+    CUSTOM_PATH_POINTER,
     PROJECT_CONFIG_NAME,
+    project_content_dir,
+    project_local_dir,
     project_root,
     projects_root,
+    resolve_project,
     title_to_slug,
 )
+
+BACKUP_EXCLUDE_NAMES = frozenset(
+    {".rq.lock", ".rq.lock.req", CUSTOM_PATH_POINTER}
+)
+BACKUP_EXCLUDE_DIR_NAMES = frozenset({"_wal"})
 
 BACKUP_ZIP_COMMENT = b"RubyQuill-backup;v1"
 BACKUP_ZIP_COMMENT_PREFIX = b"RubyQuill-backup;"
@@ -75,7 +84,7 @@ def backup_project(
     recovery kit at the archive root.
     """
     settings = settings or get_settings()
-    root = project_root(project_slug, settings)
+    root = resolve_project(project_slug, settings)
     if not (root / PROJECT_CONFIG_NAME).is_file():
         raise FileNotFoundError(f"Project not found: {project_slug}")
 
@@ -87,9 +96,12 @@ def backup_project(
         for path in root.rglob("*"):
             if not path.is_file():
                 continue
-            if path.name == ".rq.lock":
+            if path.name in BACKUP_EXCLUDE_NAMES:
                 continue
-            arcname = path.relative_to(root).as_posix()
+            rel = path.relative_to(root)
+            if any(part in BACKUP_EXCLUDE_DIR_NAMES for part in rel.parts):
+                continue
+            arcname = rel.as_posix()
             zf.write(path, arcname)
         for name in RECOVERY_KIT_FILES:
             src = kit_dir / name
@@ -151,9 +163,12 @@ def restore_project(
         if lock.exists():
             lock.unlink()
 
-        target = project_root(slug, settings)
+        target = project_local_dir(slug, settings)
         overwritten = False
-        if target.exists():
+        if target.exists() and (
+            (target / PROJECT_CONFIG_NAME).is_file()
+            or (target / CUSTOM_PATH_POINTER).is_file()
+        ):
             if new_title and new_title.strip():
                 raise FileExistsError(
                     f"Project already exists for title '{title}' ({slug})"
@@ -169,11 +184,30 @@ def restore_project(
                     title=str(config.get("title", title)),
                     slug=slug,
                 )
-            shutil.rmtree(target)
+            # Owner-only overwrite
+            from app.auth import require_project_owner
+            from app.fs.project import ProjectService
+
+            existing = ProjectService(settings).get(slug)
+            require_project_owner(str(existing.get("owner") or ""))
+            # Unlink custom content only if it lived under projects_dir; never
+            # wipe an external custom path on restore-overwrite.
+            try:
+                content = resolve_project(slug, settings)
+            except FileNotFoundError:
+                content = target
+            if content.resolve() == target.resolve():
+                shutil.rmtree(target)
+            else:
+                shutil.rmtree(target)
             overwritten = True
 
+        # Restores always land as local (non-custom) projects; shared off.
         config["slug"] = slug
         config["title"] = title
+        config["shared"] = False
+        if not config.get("owner"):
+            config["owner"] = str(config.get("author") or settings.user_name)
         config_path = project_src / PROJECT_CONFIG_NAME
         config_path.write_text(
             json.dumps(config, indent=2, ensure_ascii=False) + "\n",

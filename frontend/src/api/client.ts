@@ -4,7 +4,10 @@ import type {
   CompileJob,
   CoreFont,
   CustomSubstitutionRule,
+  AppConfig,
   CustomStyles,
+  LockInfo,
+  LockRequest,
   LoreCard,
   LoreCategory,
   LoreContextResult,
@@ -163,10 +166,31 @@ export const api = {
   listProjects: () =>
     request<{ user_id: string; projects: ProjectSummary[] }>("/api/projects"),
 
-  createProject: (title: string) =>
+  getAppConfig: () => request<{ config: AppConfig }>("/api/config"),
+
+  putAppConfig: (patch: Partial<AppConfig>) =>
+    request<{ config: AppConfig }>("/api/config", {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    }),
+
+  createProject: (
+    title: string,
+    opts?: { custom_path?: string; shared?: boolean }
+  ) =>
     request<{ project: ProjectConfig }>("/api/projects", {
       method: "POST",
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({
+        title,
+        custom_path: opts?.custom_path || null,
+        shared: opts?.shared ?? false,
+      }),
+    }),
+
+  linkProject: (path: string) =>
+    request<{ project: ProjectConfig }>("/api/projects/link", {
+      method: "POST",
+      body: JSON.stringify({ path }),
     }),
 
   openProject: (slug: string, sessionId?: string, tabId?: string) =>
@@ -178,22 +202,96 @@ export const api = {
       }),
     }),
 
-  forceLock: (slug: string, sessionId?: string, tabId?: string) =>
-    request<{ lock: { session_id: string; tab_id: string } }>(
-      `/api/projects/${encodeSlug(slug)}/lock/force`,
+  forceLock: (
+    slug: string,
+    sessionId?: string,
+    tabId?: string,
+    confirmed = true
+  ) =>
+    request<{
+      lock: LockInfo;
+      previous?: LockInfo | null;
+      bundle_import?: OpenProjectResult["bundle_import"];
+    }>(`/api/projects/${encodeSlug(slug)}/lock/force`, {
+      method: "POST",
+      body: JSON.stringify({
+        session_id: sessionId ?? null,
+        tab_id: tabId ?? null,
+        confirmed,
+      }),
+    }),
+
+  requestLock: (slug: string, sessionId: string, tabId: string) =>
+    request<{ request: LockRequest }>(
+      `/api/projects/${encodeSlug(slug)}/lock/request`,
       {
         method: "POST",
-        body: JSON.stringify({
-          session_id: sessionId ?? null,
-          tab_id: tabId ?? null,
-        }),
+        body: JSON.stringify({ session_id: sessionId, tab_id: tabId }),
       }
     ),
 
-  heartbeat: (slug: string, sessionId: string, tabId?: string) =>
+  lockRequestStatus: (slug: string, reqId: string) =>
+    request<{
+      status: "pending" | "yielded" | "denied" | "timed_out";
+      req_id: string;
+      lock?: LockInfo | null;
+      yield_git_sha?: string | null;
+      request?: LockRequest;
+    }>(`/api/projects/${encodeSlug(slug)}/lock/request/${encodeURIComponent(reqId)}`),
+
+  respondLock: (
+    slug: string,
+    body: {
+      req_id: string;
+      action: "yield" | "deny";
+      tab_id: string;
+      scene_id?: string;
+      body_html?: string;
+      title?: string;
+    }
+  ) =>
+    request<{
+      lock: LockInfo;
+      mode?: string;
+      restore_point?: RestorePoint;
+    }>(`/api/projects/${encodeSlug(slug)}/lock/respond`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  completeLock: (
+    slug: string,
+    body: {
+      req_id: string;
+      session_id: string;
+      tab_id: string;
+      expected_git_sha?: string;
+    }
+  ) =>
+    request<{
+      acquired: boolean;
+      lock?: LockInfo;
+      mode?: string;
+      tree?: ManuscriptTree;
+      git_conflict?: OpenProjectResult["git_conflict"];
+    }>(`/api/projects/${encodeSlug(slug)}/lock/complete`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  heartbeat: (
+    slug: string,
+    sessionId: string,
+    tabId?: string,
+    active = true
+  ) =>
     request(`/api/projects/${encodeSlug(slug)}/lock/heartbeat`, {
       method: "POST",
-      body: JSON.stringify({ session_id: sessionId, tab_id: tabId ?? null }),
+      body: JSON.stringify({
+        session_id: sessionId,
+        tab_id: tabId ?? null,
+        active,
+      }),
     }),
 
   releaseLock: (slug: string, sessionId: string, tabId?: string) =>
@@ -477,6 +575,7 @@ export const api = {
       imprint_logo?: string | null;
       compile_targets?: string[];
       author?: string;
+      shared?: boolean;
       title?: string;
       typography?: {
         builtin?: TypographyBuiltinToggles;

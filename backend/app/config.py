@@ -9,11 +9,18 @@ from pydantic import BaseModel, Field
 
 from app.app_config import (
     DEFAULT_GIT_AUTO_COMMIT_SECONDS,
+    DEFAULT_LOCK_HEARTBEAT_DISK_SECONDS,
+    DEFAULT_LOCK_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_LOCK_STALE_SECONDS,
+    DEFAULT_LOCK_SYNC_WAIT_SECONDS,
     DEFAULT_SESSION_COOKIE_MAX_AGE_SECONDS,
     DEFAULT_SESSION_STORE_TTL_SECONDS,
     DEFAULT_WAL_CHECKPOINT_SECONDS,
+    DEFAULT_WAL_IDLE_FLUSH_SECONDS,
+    DEFAULT_WAL_MAX_FLUSH_SECONDS,
+    default_machine_name,
     default_projects_dir,
+    default_user_name,
     load_app_config,
 )
 
@@ -25,8 +32,15 @@ class Settings(BaseModel):
 
     projects_dir: Path = Field(default_factory=default_projects_dir)
     default_user_id: str = DEFAULT_USER_ID
+    user_name: str = Field(default_factory=default_user_name)
+    machine_name: str = Field(default_factory=default_machine_name)
     lock_stale_seconds: int = DEFAULT_LOCK_STALE_SECONDS
     wal_checkpoint_interval_seconds: int = DEFAULT_WAL_CHECKPOINT_SECONDS
+    wal_idle_flush_seconds: int = DEFAULT_WAL_IDLE_FLUSH_SECONDS
+    wal_max_flush_seconds: int = DEFAULT_WAL_MAX_FLUSH_SECONDS
+    lock_request_timeout_seconds: int = DEFAULT_LOCK_REQUEST_TIMEOUT_SECONDS
+    lock_sync_wait_seconds: int = DEFAULT_LOCK_SYNC_WAIT_SECONDS
+    lock_heartbeat_disk_seconds: int = DEFAULT_LOCK_HEARTBEAT_DISK_SECONDS
     git_auto_commit_interval_seconds: int = DEFAULT_GIT_AUTO_COMMIT_SECONDS
     session_cookie_max_age_seconds: int = DEFAULT_SESSION_COOKIE_MAX_AGE_SECONDS
     session_store_ttl_seconds: int = DEFAULT_SESSION_STORE_TTL_SECONDS
@@ -44,8 +58,16 @@ def settings_from_app_config(*, create_if_missing: bool = True) -> Settings:
     cfg = load_app_config(create_if_missing=create_if_missing)
     return Settings(
         projects_dir=Path(str(cfg["projects_dir"])).expanduser(),
+        user_name=str(cfg["user_name"]),
+        machine_name=str(cfg["machine_name"]),
+        default_user_id=str(cfg["user_name"]),
         lock_stale_seconds=int(cfg["lock_stale_seconds"]),
         wal_checkpoint_interval_seconds=int(cfg["wal_checkpoint_interval_seconds"]),
+        wal_idle_flush_seconds=int(cfg["wal_idle_flush_seconds"]),
+        wal_max_flush_seconds=int(cfg["wal_max_flush_seconds"]),
+        lock_request_timeout_seconds=int(cfg["lock_request_timeout_seconds"]),
+        lock_sync_wait_seconds=int(cfg["lock_sync_wait_seconds"]),
+        lock_heartbeat_disk_seconds=int(cfg["lock_heartbeat_disk_seconds"]),
         git_auto_commit_interval_seconds=int(
             cfg["git_auto_commit_interval_seconds"]
         ),

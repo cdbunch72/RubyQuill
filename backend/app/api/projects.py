@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 
 from app.auth import get_current_user
-from app.fs.gitops import auto_commit
+from app.fs.gitops import auto_commit, import_git_bundle
 from app.fs.restore_points import RestorePointService, VALID_REASONS
 from app.fs.backup_restore import (
     RestoreConflictError,
@@ -20,8 +20,8 @@ from app.fs.backup_restore import (
     restore_project,
 )
 from app.fs.lock import LockService
-from app.fs.paths import normalize_api_slug, resolve_project
-from app.fs.project import ProjectService
+from app.fs.paths import is_project_shared, normalize_api_slug, resolve_project
+from app.fs.project import ProjectService, link_existing_project
 from app.fs.tree import (
     create_node,
     ensure_matter_folders,
@@ -41,6 +41,12 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 class CreateProjectBody(BaseModel):
     title: str = Field(default="Untitled Manuscript", min_length=1)
+    custom_path: Optional[str] = None
+    shared: bool = False
+
+
+class LinkProjectBody(BaseModel):
+    path: str = Field(min_length=1)
 
 
 class OpenProjectBody(BaseModel):
@@ -51,16 +57,39 @@ class OpenProjectBody(BaseModel):
 class ForceLockBody(BaseModel):
     session_id: Optional[str] = None
     tab_id: Optional[str] = None
+    confirmed: bool = True
 
 
 class HeartbeatBody(BaseModel):
     session_id: str
     tab_id: Optional[str] = None
+    active: bool = True
 
 
 class ReleaseLockBody(BaseModel):
     session_id: str
     tab_id: Optional[str] = None
+
+
+class LockRequestBody(BaseModel):
+    session_id: str
+    tab_id: str
+
+
+class LockRespondBody(BaseModel):
+    req_id: str
+    action: Literal["yield", "deny"]
+    tab_id: str
+    scene_id: Optional[str] = None
+    body_html: Optional[str] = None
+    title: Optional[str] = None
+
+
+class LockCompleteBody(BaseModel):
+    req_id: str
+    session_id: str
+    tab_id: str
+    expected_git_sha: Optional[str] = None
 
 
 class RenameProjectBody(BaseModel):
@@ -125,6 +154,7 @@ class ProjectConfigPatch(BaseModel):
     imprint_logo: Optional[str] = None
     lore_bfs: Optional[dict[str, Any]] = None
     author: Optional[str] = None
+    shared: Optional[bool] = None
     title: Optional[str] = Field(default=None, min_length=1)
     typography: Optional[dict[str, Any]] = None
 
@@ -134,7 +164,7 @@ class CommitBody(BaseModel):
 
 
 class CreateRestorePointBody(BaseModel):
-    reason: Literal["save", "close", "compare", "restore"]
+    reason: Literal["save", "close", "compare", "restore", "yield"]
     scene_id: Optional[str] = None
     body_html: Optional[str] = None
     title: Optional[str] = None
@@ -170,7 +200,25 @@ def list_projects() -> dict[str, Any]:
 def create_project(body: CreateProjectBody) -> dict[str, Any]:
     user = get_current_user()
     try:
-        project = ProjectService().create(user["id"], body.title)
+        project = ProjectService().create(
+            user["id"],
+            body.title,
+            custom_path=body.custom_path,
+            shared=body.shared,
+        )
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"project": project}
+
+
+@router.post("/link")
+def link_project(body: LinkProjectBody) -> dict[str, Any]:
+    try:
+        project = link_existing_project(body.path)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except FileExistsError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
@@ -278,12 +326,31 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     # Finish any structural ops interrupted by a crash before serving the tree.
     recover_ops(project_slug, user_id=user["id"])
+    bundle_import = None
+    git_conflict = None
+    if is_project_shared(project_slug):
+        imported = import_git_bundle(project_slug)
+        bundle_import = {
+            "status": imported.status,
+            "local_sha": imported.local_sha,
+            "imported_sha": imported.imported_sha,
+            "conflict_branch": imported.conflict_branch,
+        }
+        if imported.status == "diverged":
+            git_conflict = {
+                "local_sha": imported.local_sha,
+                "imported_sha": imported.imported_sha,
+                "conflict_branch": imported.conflict_branch,
+            }
     result = LockService().open_project(
         user["id"],
         project_slug,
         session_id=body.session_id,
         tab_id=body.tab_id,
+        machine_name=user.get("machine", ""),
     )
+    project = ProjectService().get(project_slug)
+    role_user = get_current_user(project_owner=str(project.get("owner") or ""))
     return {
         "mode": result.mode,
         "owned_by_caller": result.owned_by_caller,
@@ -291,16 +358,25 @@ def open_project(slug: str, body: OpenProjectBody) -> dict[str, Any]:
         "lock": result.lock.to_dict(),
         "caller_session_id": result.caller_session_id,
         "caller_tab_id": result.caller_tab_id,
+        "shared": bool(project.get("shared")),
+        "custom_path": bool(project.get("custom_path")),
+        "role": role_user["role"],
+        "bundle_import": bundle_import,
+        "git_conflict": git_conflict,
         "tree": _binder_tree_payload(project_slug),
     }
 
 
 @router.patch("/{slug}")
 def rename_project(slug: str, body: RenameProjectBody) -> dict[str, Any]:
+    user = get_current_user()
     project_slug = _slug_param(slug)
     try:
         project = ProjectService().rename(
-            project_slug, body.title, tab_id=body.tab_id
+            project_slug,
+            body.title,
+            tab_id=body.tab_id,
+            user_id=user["id"],
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -335,15 +411,34 @@ def delete_project(
 def force_lock(slug: str, body: ForceLockBody) -> dict[str, Any]:
     user = get_current_user()
     project_slug = _slug_param(slug)
-    result = LockService().force_acquire(
-        user["id"],
-        project_slug,
-        session_id=body.session_id,
-        tab_id=body.tab_id,
-    )
+    try:
+        result = LockService().force_acquire(
+            user["id"],
+            project_slug,
+            session_id=body.session_id,
+            tab_id=body.tab_id,
+            machine_name=user.get("machine", ""),
+            confirmed=body.confirmed,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if is_project_shared(project_slug):
+        imported = import_git_bundle(project_slug)
+    else:
+        imported = None
     return {
         "lock": result.lock.to_dict(),
         "previous": result.previous.to_dict() if result.previous else None,
+        "bundle_import": (
+            {
+                "status": imported.status,
+                "local_sha": imported.local_sha,
+                "imported_sha": imported.imported_sha,
+                "conflict_branch": imported.conflict_branch,
+            }
+            if imported
+            else None
+        ),
     }
 
 
@@ -352,7 +447,10 @@ def heartbeat(slug: str, body: HeartbeatBody) -> dict[str, Any]:
     project_slug = _slug_param(slug)
     try:
         lock = LockService().heartbeat(
-            project_slug, body.session_id, tab_id=body.tab_id
+            project_slug,
+            body.session_id,
+            tab_id=body.tab_id,
+            active=body.active,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
@@ -368,6 +466,125 @@ def release_lock(slug: str, body: ReleaseLockBody) -> dict[str, Any]:
     if not ok:
         raise HTTPException(status_code=403, detail="Tab does not hold the lock")
     return {"released": True}
+
+
+@router.post("/{slug}/lock/request")
+def lock_request(slug: str, body: LockRequestBody) -> dict[str, Any]:
+    user = get_current_user()
+    project_slug = _slug_param(slug)
+    try:
+        req = LockService().create_request(
+            project_slug,
+            requester_user=user["id"],
+            requester_machine=user.get("machine", ""),
+            requester_session_id=body.session_id,
+            requester_tab_id=body.tab_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"request": req.to_dict()}
+
+
+@router.get("/{slug}/lock/request/{req_id}")
+def lock_request_status(slug: str, req_id: str) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    return LockService().request_status(project_slug, req_id)
+
+
+@router.post("/{slug}/lock/respond")
+def lock_respond(slug: str, body: LockRespondBody) -> dict[str, Any]:
+    user = get_current_user()
+    project_slug = _slug_param(slug)
+    locks = LockService()
+    yield_git_sha = None
+    try:
+        if body.action == "yield":
+            # Flush restore point + bundle before marking yield
+            rp = RestorePointService().create(
+                user["id"],
+                project_slug,
+                "yield",
+                scene_id=body.scene_id,
+                body_html=body.body_html,
+                title=body.title,
+            )
+            yield_git_sha = rp.get("git_sha")
+            lock = locks.respond(
+                project_slug,
+                req_id=body.req_id,
+                action="yield",
+                holder_tab_id=body.tab_id,
+                yield_git_sha=yield_git_sha,
+            )
+            return {
+                "lock": lock.to_dict(),
+                "restore_point": rp,
+                "mode": "read_only",
+            }
+        lock = locks.respond(
+            project_slug,
+            req_id=body.req_id,
+            action="deny",
+            holder_tab_id=body.tab_id,
+        )
+        return {"lock": lock.to_dict(), "mode": "read_write"}
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{slug}/lock/complete")
+def lock_complete(slug: str, body: LockCompleteBody) -> dict[str, Any]:
+    """Requester finishes acquisition after a yield (fetch bundle first)."""
+    user = get_current_user()
+    project_slug = _slug_param(slug)
+    if is_project_shared(project_slug):
+        imported = import_git_bundle(project_slug)
+        if body.expected_git_sha and imported.imported_sha:
+            if imported.status == "diverged":
+                return {
+                    "acquired": False,
+                    "git_conflict": {
+                        "local_sha": imported.local_sha,
+                        "imported_sha": imported.imported_sha,
+                        "conflict_branch": imported.conflict_branch,
+                    },
+                }
+            if (
+                imported.status not in ("noop", "fast_forward", "initialized")
+                or (
+                    body.expected_git_sha
+                    and imported.local_sha != body.expected_git_sha
+                    and imported.imported_sha != body.expected_git_sha
+                )
+            ):
+                # Still waiting for sync / objects
+                if imported.status == "missing":
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Git bundle not synced yet",
+                    )
+    try:
+        lock = LockService().complete_yield_acquire(
+            project_slug,
+            req_id=body.req_id,
+            user_id=user["id"],
+            session_id=body.session_id,
+            tab_id=body.tab_id,
+            machine_name=user.get("machine", ""),
+            expected_git_sha=body.expected_git_sha,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "acquired": True,
+        "lock": lock.to_dict(),
+        "mode": "read_write",
+        "tree": _binder_tree_payload(project_slug),
+    }
 
 
 @router.get("/{slug}/tree")
