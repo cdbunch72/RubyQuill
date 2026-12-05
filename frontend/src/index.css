@@ -295,6 +295,32 @@ body {
   border-radius: 2px;
 }
 
+/* Revision Compare decorations (ephemeral — never serialized) */
+.prose-editor .rq-diff-del {
+  color: var(--rq-fg-red);
+  text-decoration: line-through;
+  cursor: pointer;
+}
+.prose-editor .rq-diff-ins {
+  color: var(--rq-fg-green);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+@supports not (text-decoration-style: wavy) {
+  .prose-editor .rq-diff-ins {
+    text-decoration-style: dashed;
+  }
+}
+.prose-editor .rq-diff-del.rq-diff-hover,
+.prose-editor .rq-diff-ins.rq-diff-hover {
+  background: color-mix(in srgb, var(--rq-fg-green) 18%, transparent);
+}
+.prose-editor .rq-diff-del.rq-diff-hover {
+  background: color-mix(in srgb, var(--rq-fg-red) 18%, transparent);
+}
+
 .prose-editor .is-empty::before {
   color: var(--rq-page-muted);
   content: attr(data-placeholder);

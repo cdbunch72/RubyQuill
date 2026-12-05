@@ -24,6 +24,8 @@ import type {
   OpenProjectResult,
   ProjectConfig,
   ProjectFont,
+  RestorePoint,
+  RestoreReason,
   SceneDocument,
   SceneMeta,
   TrashItem,
@@ -43,6 +45,7 @@ import {
   type MoveNodeRequest,
 } from "@/components/Binder/Binder";
 import { SceneEditor } from "@/components/Editor/SceneEditor";
+import { RevisionCompareBar } from "@/components/Editor/RevisionCompareBar";
 import { Inspector } from "@/components/Inspector/Inspector";
 import { StatusBar } from "@/components/StatusBar/StatusBar";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -311,6 +314,12 @@ export function IdeShell({
     null
   );
   const [compileOpen, setCompileOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [comparePoints, setComparePoints] = useState<RestorePoint[]>([]);
+  const [compareTipId, setCompareTipId] = useState<string | null>(null);
+  const [compareBaseId, setCompareBaseId] = useState<string | null>(null);
+  const [compareBaseHtml, setCompareBaseHtml] = useState<string | null>(null);
+  const [compareChangeCount, setCompareChangeCount] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("general");
   const [footnoteMarkerStyle, setFootnoteMarkerStyle] = useState<
@@ -662,6 +671,42 @@ export function IdeShell({
     [projectSlug, readOnly, scene?.meta.title, patchSceneCounts]
   );
 
+  const createRestorePoint = useCallback(
+    async (reason: RestoreReason) => {
+      if (readOnly) return null;
+      setSaving(true);
+      try {
+        const id = sceneIdRef.current;
+        const body =
+          id != null
+            ? {
+                reason,
+                scene_id: id,
+                body_html: htmlRef.current,
+                title: scene?.meta.title,
+              }
+            : { reason };
+        const { restore_point } = await api.createRestorePoint(projectSlug, body);
+        dirtyRef.current = false;
+        if (restore_point.checkpoint_id) {
+          checkpointIdRef.current = restore_point.checkpoint_id;
+        }
+        if (id) {
+          const fallback = computeMetrics(htmlRef.current);
+          patchSceneCounts(id, {
+            words: restore_point.word_count ?? fallback.words,
+            characters:
+              restore_point.character_count ?? fallback.characters,
+          });
+        }
+        return restore_point;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [projectSlug, readOnly, scene?.meta.title, patchSceneCounts]
+  );
+
   // 30s auto-checkpoint when dirty
   useEffect(() => {
     const t = window.setInterval(() => {
@@ -884,13 +929,12 @@ export function IdeShell({
       closingRef.current = true;
       setFileBusy(true);
       try {
-        if (modeRef.current === "read_write" && dirtyRef.current) {
-          await checkpoint({ gitCommit: opts?.gitCommit ?? true });
-        } else if (
-          modeRef.current === "read_write" &&
-          opts?.gitCommit
-        ) {
-          await checkpoint({ gitCommit: true });
+        if (modeRef.current === "read_write" && (opts?.gitCommit ?? true)) {
+          try {
+            await createRestorePoint("close");
+          } catch {
+            /* best effort — still release lock */
+          }
         }
         if (modeRef.current === "read_write") {
           try {
@@ -912,8 +956,99 @@ export function IdeShell({
         closingRef.current = false;
       }
     },
-    [checkpoint, projectSlug, callerSessionId, callerTabId, onClose]
+    [createRestorePoint, projectSlug, callerSessionId, callerTabId, onClose]
   );
+
+  const enterRevisionCompare = useCallback(async () => {
+    if (readOnly || !sceneIdRef.current) return;
+    setFileBusy(true);
+    try {
+      const tip = await createRestorePoint("compare");
+      if (!tip) return;
+      const { restore_points } = await api.listRestorePoints(projectSlug);
+      setComparePoints(restore_points);
+      setCompareTipId(tip.id);
+      const older = restore_points.filter((p) => p.id !== tip.id);
+      const base = older[0] ?? null;
+      setCompareBaseId(base?.id ?? null);
+      if (base) {
+        const snap = await api.getSceneAtRestorePoint(
+          projectSlug,
+          base.id,
+          sceneIdRef.current
+        );
+        setCompareBaseHtml(snap.body_html);
+      } else {
+        setCompareBaseHtml(null);
+      }
+      setCompareOpen(true);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFileBusy(false);
+    }
+  }, [readOnly, createRestorePoint, projectSlug]);
+
+  const onSelectCompareBase = useCallback(
+    async (rpId: string) => {
+      const id = sceneIdRef.current;
+      if (!id) return;
+      setCompareBaseId(rpId);
+      setFileBusy(true);
+      try {
+        const snap = await api.getSceneAtRestorePoint(projectSlug, rpId, id);
+        setCompareBaseHtml(snap.body_html);
+      } catch (e) {
+        window.alert(e instanceof Error ? e.message : String(e));
+      } finally {
+        setFileBusy(false);
+      }
+    },
+    [projectSlug]
+  );
+
+  const onRestoreSceneToBase = useCallback(async () => {
+    const id = sceneIdRef.current;
+    const baseId = compareBaseId;
+    if (!id || !baseId) return;
+    if (
+      !window.confirm(
+        "Restore this scene to the selected restore point? Current tip content will be replaced."
+      )
+    ) {
+      return;
+    }
+    setFileBusy(true);
+    try {
+      const result = await api.restoreSceneFromPoint(projectSlug, baseId, id);
+      setHtml(result.body_html);
+      htmlRef.current = result.body_html;
+      dirtyRef.current = false;
+      patchSceneCounts(id, {
+        words: result.word_count,
+        characters: result.character_count,
+      });
+      setCompareOpen(false);
+      setCompareBaseHtml(null);
+      setCompareTipId(null);
+      setCompareBaseId(null);
+      setComparePoints([]);
+      setCompareChangeCount(0);
+    } catch (e) {
+      window.alert(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFileBusy(false);
+    }
+  }, [compareBaseId, projectSlug, patchSceneCounts]);
+
+  const exitRevisionCompare = useCallback(() => {
+    setCompareOpen(false);
+    setCompareBaseHtml(null);
+    setCompareTipId(null);
+    setCompareBaseId(null);
+    setComparePoints([]);
+    setCompareChangeCount(0);
+  }, []);
 
   // Best-effort flush on tab close
   useEffect(() => {
@@ -1079,7 +1214,9 @@ export function IdeShell({
         void closeProject({ gitCommit: true });
       },
       onSave: () => {
-        void checkpoint({ gitCommit: true });
+        void createRestorePoint("save").catch((e: Error) =>
+          window.alert(e.message)
+        );
       },
       onBackup: () => {
         void downloadBackup().catch((e: Error) => window.alert(e.message));
@@ -1092,14 +1229,18 @@ export function IdeShell({
         void deleteProject();
       },
       onCompile: () => setCompileOpen(true),
+      onRevisionCompare: () => {
+        void enterRevisionCompare();
+      },
     }),
     [
       fileBusy,
       closeProject,
-      checkpoint,
+      createRestorePoint,
       downloadBackup,
       renameProject,
       deleteProject,
+      enterRevisionCompare,
     ]
   );
 
@@ -1253,7 +1394,11 @@ export function IdeShell({
             size="sm"
             variant="secondary"
             disabled={readOnly || saving}
-            onClick={() => void checkpoint({ gitCommit: true })}
+            onClick={() =>
+              void createRestorePoint("save").catch((e: Error) =>
+                window.alert(e.message)
+              )
+            }
           >
             <Save className="h-3.5 w-3.5" />
             Save
@@ -1339,7 +1484,20 @@ export function IdeShell({
         </Panel>
         <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />
         <Panel defaultSize={defaultLayout[1] ?? 50} minSize={30} order={2}>
-          <div className={cn("h-full", readOnly && "opacity-90")}>
+          <div className={cn("flex h-full flex-col", readOnly && "opacity-90")}>
+            {compareOpen && (
+              <RevisionCompareBar
+                points={comparePoints}
+                tipId={compareTipId}
+                baseId={compareBaseId}
+                busy={fileBusy}
+                changeCount={compareChangeCount}
+                onSelectBase={(id) => void onSelectCompareBase(id)}
+                onRestoreScene={() => void onRestoreSceneToBase()}
+                onDone={exitRevisionCompare}
+              />
+            )}
+            <div className="min-h-0 flex-1">
             <SceneEditor
               key={`${sceneId ?? "none"}:${JSON.stringify(
                 projectConfig?.typography || {}
@@ -1361,11 +1519,18 @@ export function IdeShell({
               onRecoveryApplied={() => setRecoverySteps([])}
               onHtmlChange={onHtmlChange}
               onSteps={onSteps}
-              onSave={(opts) => void checkpoint(opts)}
+              onSave={() => {
+                void createRestorePoint("save").catch((e: Error) =>
+                  window.alert(e.message)
+                );
+              }}
+              compareBaseHtml={compareOpen ? compareBaseHtml : null}
+              onCompareChangeCount={setCompareChangeCount}
               onLoreCreated={() => {
                 void refreshLore().then(() => refreshRelated());
               }}
             />
+            </div>
             <CompileDialog
               open={compileOpen}
               onOpenChange={setCompileOpen}

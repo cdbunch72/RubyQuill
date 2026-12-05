@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Optional
 
 from dulwich import porcelain
+from dulwich.objects import Blob, Commit, Tree
+from dulwich.repo import Repo
 
 from app.config import Settings, get_settings
 from app.fs.paths import resolve_project
@@ -86,3 +88,86 @@ def commit_project(
         committer=identity,
     )
     return CommitResult(committed=True, message=msg, sha=sha.decode("ascii"))
+
+
+def head_sha(root: Path) -> Optional[str]:
+    """Return the current HEAD commit SHA, or None if unavailable."""
+    git_dir = root / ".git"
+    if not git_dir.exists():
+        return None
+    try:
+        repo = Repo(str(root))
+        return repo.head().decode("ascii")
+    except Exception:
+        return None
+
+
+def read_blob_at_commit(root: Path, commit_sha: str, relpath: str) -> Optional[bytes]:
+    """Read a blob at ``relpath`` (posix, relative to project root) from ``commit_sha``."""
+    git_dir = root / ".git"
+    if not git_dir.exists():
+        return None
+    repo = Repo(str(root))
+    try:
+        obj = repo[commit_sha.encode("ascii")]
+    except KeyError:
+        return None
+    if not isinstance(obj, Commit):
+        return None
+    tree = repo[obj.tree]
+    if not isinstance(tree, Tree):
+        return None
+
+    parts = [p for p in relpath.replace("\\", "/").split("/") if p and p != "."]
+    current: Tree = tree
+    for i, part in enumerate(parts):
+        key = part.encode("utf-8")
+        try:
+            _mode, sha = current[key]
+        except KeyError:
+            return None
+        child = repo[sha]
+        if i == len(parts) - 1:
+            if isinstance(child, Blob):
+                return child.data
+            return None
+        if not isinstance(child, Tree):
+            return None
+        current = child
+    return None
+
+
+def find_named_blob_at_commit(
+    root: Path, commit_sha: str, filename: str
+) -> Optional[bytes]:
+    """Depth-first search the commit tree for a blob whose basename is ``filename``."""
+    git_dir = root / ".git"
+    if not git_dir.exists():
+        return None
+    repo = Repo(str(root))
+    try:
+        obj = repo[commit_sha.encode("ascii")]
+    except KeyError:
+        return None
+    if not isinstance(obj, Commit):
+        return None
+    tree_obj = repo[obj.tree]
+    if not isinstance(tree_obj, Tree):
+        return None
+
+    target = filename.encode("utf-8")
+
+    def walk(tree: Tree) -> Optional[bytes]:
+        for entry in tree.items():
+            name = entry.path
+            sha = entry.sha
+            child = repo[sha]
+            if isinstance(child, Blob) and name == target:
+                return child.data
+            if isinstance(child, Tree):
+                found = walk(child)
+                if found is not None:
+                    return found
+        return None
+
+    return walk(tree_obj)

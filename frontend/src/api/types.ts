@@ -227,6 +227,42 @@ export type CheckpointResult = {
   git?: { committed: boolean; message: string; sha: string | null } | null;
 };
 
+export type RestoreReason = "save" | "close" | "compare" | "restore";
+
+export type RestorePoint = {
+  id: string;
+  created_at: string;
+  created_by: string;
+  reason: RestoreReason;
+  git_sha: string;
+  label: string | null;
+  checkpoint_id?: string | null;
+  word_count?: number | null;
+  character_count?: number | null;
+  token_count?: number | null;
+};
+
+export type SceneAtRestorePoint = {
+  restore_point: RestorePoint;
+  id: string;
+  title: string;
+  html: string;
+  body_html: string;
+  meta: SceneMeta;
+};
+
+export type RestoreSceneResult = {
+  restore_point: RestorePoint;
+  scene_id: string;
+  title: string;
+  body_html: string;
+  checkpoint_id: string;
+  word_count: number;
+  character_count: number;
+  token_count: number;
+  source_restore_point_id: string;
+};
+
 export type SceneDocument = {
   id: string;
   title: string;

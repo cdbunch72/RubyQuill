@@ -29,6 +29,7 @@ import {
   Trash2,
   Underline as UnderlineIcon,
   Upload,
+  History,
   X,
 } from "lucide-react";
 import type { CustomStyles } from "@/api/types";
@@ -58,6 +59,7 @@ export type ProjectTabActions = {
   onRename: () => void;
   onDelete: () => void;
   onCompile?: () => void;
+  onRevisionCompare?: () => void;
   disabled?: boolean;
 };
 
@@ -240,6 +242,15 @@ export function EditorToolbar({
                 onClick={fileActions.onCompile}
               >
                 <FileArchive className="h-3.5 w-3.5" />
+              </ToolBtn>
+            )}
+            {fileActions.onRevisionCompare && (
+              <ToolBtn
+                title="Revision Compare…"
+                disabled={fileActions.disabled || !editable}
+                onClick={fileActions.onRevisionCompare}
+              >
+                <History className="h-3.5 w-3.5" />
               </ToolBtn>
             )}
             <Sep />

@@ -68,6 +68,7 @@ def create_project_layout(
 
     dirs = [
         root / "_wal",
+        root / "_meta",
         root / "_trash",
         root / "manuscript",
         root / "story_bible" / "characters",
@@ -133,6 +134,10 @@ def create_project_layout(
     _write_json(
         root / "_trash" / "_folder.json",
         {"id": "trash-root", "type": "trash", "title": "Trash", "order": []},
+    )
+    _write_json(
+        root / "_meta" / "restore_points.json",
+        {"version": 1, "points": []},
     )
     _write_json(
         root / "front_matter" / "default" / "_folder.json",

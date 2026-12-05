@@ -65,6 +65,8 @@ API routes use the slug. An internal UUIDv7 `id` is stored in `rq.project_config
 ├── rq.project_config.json          # Project settings, styles, fonts, compile targets
 ├── _wal/
 │   └── 0195f8a2-7c4b-7...ndjson    # Append-only ProseMirror Step WAL per scene
+├── _meta/
+│   └── restore_points.json         # Intentional revision timeline (Save/Close/Compare)
 ├── _trash/                         # Soft-deleted scenes and lore cards (never hard-unlink)
 │   └── _folder.json
 ├── _spell/
@@ -290,7 +292,42 @@ Excluded from project backups.
 
 ---
 
-## 9. WAL
+## 9. Restore Points (`_meta/restore_points.json`)
+
+Intentional revision timeline. Periodic HTML WAL flushes and durability-only Git commits are **not** Restore Points.
+
+Created on **Save**, **Close** (including leaving a project to Open another), entering **Revision Compare**, and after a whole-scene **restore** from an older point.
+
+```json
+{
+  "version": 1,
+  "points": [
+    {
+      "id": "0195f8c0-…",
+      "created_at": "2026-12-05T16:02:00Z",
+      "created_by": "local_admin",
+      "reason": "save",
+      "git_sha": "abc123…",
+      "label": null
+    }
+  ]
+}
+```
+
+| Field | Notes |
+|-------|--------|
+| `id` | UUIDv7 |
+| `created_at` | UTC ISO-8601 with `Z` only (never a local offset on disk/API). UI displays in the browser’s locale timezone |
+| `created_by` | `get_current_user()["id"]` (multi-author ready) |
+| `reason` | `save` \| `close` \| `compare` \| `restore` |
+| `git_sha` | Dulwich commit SHA of the project snapshot (existing HEAD when the tree is clean) |
+| `label` | Optional user label; `null` by default |
+
+Git remains the snapshot store; this index is the authoritative filter for the revision UI. Document-level compare (TipTap decorations) uses scene HTML at two SHAs — not raw `git diff` of HTML source.
+
+---
+
+## 10. WAL
 
 ### Scene WAL (`_wal/<scene_uuid7>.ndjson`)
 
@@ -321,7 +358,7 @@ Incomplete intents (no matching `confirm`/`abort`) are recovered idempotently on
 
 ---
 
-## 10. Story Bible cards
+## 11. Story Bible cards
 
 Path: `story_bible/{characters|locations|lore}/<uuid7>.json`
 
@@ -358,13 +395,13 @@ Soft-deleted cards move under `_trash/` (never hard-unlinked).
 
 ---
 
-## 11. Spell dictionary
+## 12. Spell dictionary
 
 `_spell/project.dic` — comment header plus one word per line. Lore card names/aliases are accepted at runtime without being written here.
 
 ---
 
-## 12. Backup / restore (`.zip`)
+## 13. Backup / restore (`.zip`)
 
 - **Backup:** zip of the project directory excluding `.rq.lock`. Archive comment is `RubyQuill-backup;v1`. Suggested download name `{slug}-YYYY-MM-DD.zip` (UTC date).
 - **Recovery kit** (injected at archive root, not stored in the live project tree): `Recover_my_manuscript.txt`, `recover_manuscript.py`, `recover_manuscript.ps1`. Scripts walk `_folder.json` order, emit H1/H2/H3 + `section-break` / `chapter-break` / `scene-break` separators, accept an output filepath, and leave `assets/images/` for manual recovery.

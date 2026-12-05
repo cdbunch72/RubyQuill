@@ -31,6 +31,13 @@ import {
   LoreHighlight,
   refreshLoreHighlight,
 } from "./extensions/loreHighlight";
+import {
+  RevisionDiff,
+  setRevisionDiff,
+  clearRevisionDiff,
+} from "./extensions/revisionDiff";
+import { DOMParser as PMDOMParser } from "@tiptap/pm/model";
+import { diffDocuments } from "@/lib/revisionDiff";
 import { ParagraphStyle } from "./extensions/paragraphStyle";
 import { CharacterStyle } from "./extensions/characterStyle";
 import { FontColor } from "./extensions/fontColor";
@@ -81,6 +88,9 @@ type Props = {
   onSteps: (steps: unknown[]) => void;
   onSave: (opts?: { gitCommit?: boolean }) => void;
   onLoreCreated?: () => void;
+  /** When set, paint revision compare decorations vs this older body HTML. */
+  compareBaseHtml?: string | null;
+  onCompareChangeCount?: (n: number) => void;
 };
 
 export function SceneEditor({
@@ -103,6 +113,8 @@ export function SceneEditor({
   onSteps,
   onSave,
   onLoreCreated,
+  compareBaseHtml = null,
+  onCompareChangeCount,
 }: Props) {
   const applyingExternal = useRef(false);
   const initialHtml = migrateLegacyFootnotesHtml(html || "<p></p>");
@@ -162,6 +174,7 @@ export function SceneEditor({
       SceneBreak,
       Comment,
       LoreHighlight,
+      RevisionDiff,
       ParagraphStyle,
       CharacterStyle,
       FontColor,
@@ -246,6 +259,27 @@ export function SceneEditor({
     if (!editor) return;
     refreshLoreHighlight(editor, loreCards);
   }, [editor, loreCards]);
+
+  useEffect(() => {
+    if (!editor) return;
+    if (!compareBaseHtml) {
+      clearRevisionDiff(editor);
+      onCompareChangeCount?.(0);
+      return;
+    }
+    const wrap = document.createElement("div");
+    wrap.innerHTML = migrateLegacyFootnotesHtml(compareBaseHtml || "<p></p>");
+    const baseDoc = PMDOMParser.fromSchema(editor.schema).parse(wrap);
+    const changes = diffDocuments(baseDoc, editor.state.doc);
+    setRevisionDiff(editor, changes, true);
+    onCompareChangeCount?.(changes.length);
+  }, [
+    editor,
+    compareBaseHtml,
+    html,
+    docVersion,
+    onCompareChangeCount,
+  ]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

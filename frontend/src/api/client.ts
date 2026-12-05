@@ -13,6 +13,10 @@ import type {
   ProjectConfig,
   ProjectFont,
   ProjectSummary,
+  RestorePoint,
+  RestoreReason,
+  RestoreSceneResult,
+  SceneAtRestorePoint,
   SceneDocument,
   SceneMeta,
   SpellcheckResult,
@@ -609,6 +613,37 @@ export const api = {
     request<{ folder: Record<string, unknown> }>(
       `/api/projects/${encodeSlug(slug)}/tree/folder`,
       { method: "PATCH", body: JSON.stringify(body) }
+    ),
+
+  listRestorePoints: (slug: string) =>
+    request<{ restore_points: RestorePoint[] }>(
+      `/api/projects/${encodeSlug(slug)}/restore-points`
+    ),
+
+  createRestorePoint: (
+    slug: string,
+    body: {
+      reason: RestoreReason;
+      scene_id?: string;
+      body_html?: string;
+      title?: string;
+      label?: string | null;
+    }
+  ) =>
+    request<{ restore_point: RestorePoint }>(
+      `/api/projects/${encodeSlug(slug)}/restore-points`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+
+  getSceneAtRestorePoint: (slug: string, rpId: string, sceneId: string) =>
+    request<SceneAtRestorePoint>(
+      `/api/projects/${encodeSlug(slug)}/restore-points/${encodeURIComponent(rpId)}/scenes/${sceneId}`
+    ),
+
+  restoreSceneFromPoint: (slug: string, rpId: string, sceneId: string) =>
+    request<RestoreSceneResult>(
+      `/api/projects/${encodeSlug(slug)}/restore-points/${encodeURIComponent(rpId)}/scenes/${sceneId}/restore`,
+      { method: "POST", body: "{}" }
     ),
 };
 

@@ -45,8 +45,10 @@ Lock file shape: [`SPEC.md`](./SPEC.md#8-lock-file-rqlock).
 3. **Crash recovery (scenes):** On scene load, if trailing `"steps"` entries exist after the last checkpoint, replay via `Step.fromJSON` so keystrokes (and undo history) are not lost.
 4. **Ops WAL (structure):** Multi-step binder/trash/lore mutations append `intent`/`confirm` (or `abort`) lines to `_wal/ops.ndjson`. No duplicated trash metadata — FS is authoritative. On project open, incomplete intents are finished idempotently.
 5. **Git auto-commit (Dulwich):** Every `git_auto_commit` interval of active editing, on manual checkpoint, or clean project close: stage all and commit as `local_admin <local@rubyquill.org>` (no system `git` binary required).
+6. **Restore Points:** Intentional revision boundaries written to `_meta/restore_points.json` on Save, Close (including Open-of-another-project via close-current), entering Revision Compare, and after whole-scene restore. Dirty → HTML checkpoint + Git commit (`restore point: <reason>`); clean → RP points at current HEAD. Periodic WAL flushes are not RPs. `created_at` is UTC `Z`; UI shows locale local time. `created_by` carries `user_id` for multi-author.
+7. **Revision Compare (open scene):** Entering compare creates an RP tip, loads an older RP’s scene HTML from Git, runs a document-level (block → inline) diff, and paints ephemeral TipTap decorations — `del` red+strikethrough, `ins` green+wavy underline, linked by `change_id` for one-click revert of a replacement pair. Marks are never persisted into scene HTML.
 
-WAL line formats: [`SPEC.md`](./SPEC.md#9-wal).
+WAL line formats: [`SPEC.md`](./SPEC.md#10-wal). Restore Points: [`SPEC.md`](./SPEC.md#9-restore-points-_meta_restore_pointsjson).
 
 ---
 

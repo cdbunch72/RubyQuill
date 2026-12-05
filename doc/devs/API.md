@@ -58,6 +58,15 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | GET | `/api/projects/{slug}/compile/{job_id}` | Job status (`queued` / `running` / `done` / `error`) |
 | GET | `/api/projects/{slug}/compile/{job_id}/download` | Download HTML site zip when `done` |
 
+### Restore Points
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/api/projects/{slug}/restore-points` | List RPs newest-first (`created_at` UTC `Z`) |
+| POST | `/api/projects/{slug}/restore-points` | Create RP. Body: `{ "reason": "save\|close\|compare\|restore", "scene_id?", "body_html?", "title?", "label?" }`. Flushes scene HTML when provided, commits if dirty (`restore point: <reason>`), else points at HEAD |
+| GET | `/api/projects/{slug}/restore-points/{rp_id}/scenes/{scene_id}` | Scene HTML + meta at that RP’s `git_sha` |
+| POST | `/api/projects/{slug}/restore-points/{rp_id}/scenes/{scene_id}/restore` | Rewrite live scene from RP snapshot, checkpoint, create new RP (`reason=restore`) |
+
 ### Open & lock
 
 | Method | Path | Purpose |

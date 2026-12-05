@@ -11,6 +11,7 @@ from starlette.background import BackgroundTask
 
 from app.auth import get_current_user
 from app.fs.gitops import auto_commit
+from app.fs.restore_points import RestorePointService, VALID_REASONS
 from app.fs.backup_restore import (
     RestoreConflictError,
     RestoreValidationError,
@@ -130,6 +131,14 @@ class ProjectConfigPatch(BaseModel):
 
 class CommitBody(BaseModel):
     summary: str = "manual checkpoint"
+
+
+class CreateRestorePointBody(BaseModel):
+    reason: Literal["save", "close", "compare", "restore"]
+    scene_id: Optional[str] = None
+    body_html: Optional[str] = None
+    title: Optional[str] = None
+    label: Optional[str] = None
 
 
 def _slug_param(raw: str) -> str:
@@ -533,3 +542,61 @@ def git_commit(slug: str, body: CommitBody) -> dict[str, Any]:
         "message": result.message,
         "sha": result.sha,
     }
+
+
+@router.get("/{slug}/restore-points")
+def list_restore_points(slug: str) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        points = RestorePointService().list_points(project_slug)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"restore_points": points}
+
+
+@router.post("/{slug}/restore-points")
+def create_restore_point(slug: str, body: CreateRestorePointBody) -> dict[str, Any]:
+    user = get_current_user()
+    project_slug = _slug_param(slug)
+    if body.reason not in VALID_REASONS:
+        raise HTTPException(status_code=400, detail="Invalid reason")
+    try:
+        point = RestorePointService().create(
+            user["id"],
+            project_slug,
+            body.reason,
+            scene_id=body.scene_id,
+            body_html=body.body_html,
+            title=body.title,
+            label=body.label,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"restore_point": point}
+
+
+@router.get("/{slug}/restore-points/{rp_id}/scenes/{scene_id}")
+def get_scene_at_restore_point(slug: str, rp_id: str, scene_id: str) -> dict[str, Any]:
+    project_slug = _slug_param(slug)
+    try:
+        return RestorePointService().scene_at_point(project_slug, rp_id, scene_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/{slug}/restore-points/{rp_id}/scenes/{scene_id}/restore")
+def restore_scene_from_point(slug: str, rp_id: str, scene_id: str) -> dict[str, Any]:
+    user = get_current_user()
+    project_slug = _slug_param(slug)
+    try:
+        return RestorePointService().restore_scene(
+            user["id"], project_slug, rp_id, scene_id
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
