@@ -68,10 +68,28 @@ def recovery_kit_dir() -> Path:
     return Path(__file__).resolve().parents[3] / "tools" / "recovery"
 
 
-def backup_download_filename(project_slug: str, when: datetime | None = None) -> str:
-    """Suggested download name: ``{slug}-YYYY-MM-DD.zip`` (UTC)."""
+def download_basename(title: str | None, *, fallback: str = "project") -> str:
+    """Human-facing file stem from project title (no slug encoding).
+
+    Leaves sanitizing of OS-illegal characters to the browser / save dialog.
+    Collapses whitespace and strips path separators so the name stays a
+    single path segment if a client writes it naively.
+    """
+    raw = (title or "").strip() or fallback
+    cleaned = " ".join(raw.replace("\0", " ").replace("/", " ").replace("\\", " ").split())
+    return cleaned or fallback
+
+
+def backup_download_filename(
+    title: str | None,
+    when: datetime | None = None,
+    *,
+    fallback: str = "project",
+) -> str:
+    """Suggested download name: ``{title}-YYYY-MM-DD.zip`` (UTC)."""
     when = when or datetime.now(timezone.utc)
-    return f"{project_slug}-{when.strftime('%Y-%m-%d')}.zip"
+    stem = download_basename(title, fallback=fallback)
+    return f"{stem}-{when.strftime('%Y-%m-%d')}.zip"
 
 
 def backup_project(

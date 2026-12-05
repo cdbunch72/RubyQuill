@@ -452,6 +452,6 @@ Soft-deleted cards move under `_trash/` (never hard-unlinked).
 
 ## 13. Backup / restore (`.zip`)
 
-- **Backup:** zip of the project directory excluding `.rq.lock`. Archive comment is `RubyQuill-backup;v1`. Suggested download name `{slug}-YYYY-MM-DD.zip` (UTC date).
+- **Backup:** zip of the project content directory (excludes lock files, `_wal/`, custom-path pointer). Archive comment is `RubyQuill-backup;v1`. Suggested download name `{title}-YYYY-MM-DD.zip` (UTC date; human title, not slug).
 - **Recovery kit** (injected at archive root, not stored in the live project tree): `Recover_my_manuscript.txt`, `recover_manuscript.py`, `recover_manuscript.ps1`. Scripts walk `_folder.json` order, emit H1/H2/H3 + `section-break` / `chapter-break` / `scene-break` separators, accept an output filepath, and leave `assets/images/` for manual recovery.
 - **Restore:** valid zip; must contain `rq.project_config.json`. Zip comment must start with `RubyQuill-backup;` **or** be empty/absent (legacy). Wrong non-empty comment → reject. Recovery kit files are stripped before writing into `projects_dir`. Existing slug → **409** unless `confirm_overwrite=true` (delete-and-replace). `new_title` restores as a new project (new slug) without deleting the source. Legacy `.rquill` uploads remain accepted.

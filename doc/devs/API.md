@@ -52,7 +52,7 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | PATCH | `/api/projects/{slug}` | Rename (owner-only); body `{ "title", "tab_id?" }` |
 | DELETE | `/api/projects/{slug}?confirm=true` | Delete (owner-only); requires `confirm=true` |
 | POST | `/api/projects/restore` | Multipart: `file` (`.zip` or legacy `.rquill`), form `confirm_overwrite`, optional `new_title`. Requires `rq.project_config.json`; zip comment must be `RubyQuill-backup;…` or empty (legacy). Wrong comment / missing config → validation error; existing slug without confirm → **409** |
-| GET | `/api/projects/{slug}/backup` | Download `{slug}-YYYY-MM-DD.zip` (excludes `.rq.lock`; comment `RubyQuill-backup;v1`; includes recovery kit) |
+| GET | `/api/projects/{slug}/backup` | Download `{title}-YYYY-MM-DD.zip` (excludes locks/WAL/pointer; comment `RubyQuill-backup;v1`; includes recovery kit) |
 | GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`author`, `shared`, `custom_styles`, `project_fonts`, …). `shared=true` requires custom path |
 | POST | `/api/projects/{slug}/git/commit` | Manual git checkpoint (`{ "summary" }`) |
 | POST | `/api/projects/{slug}/compile` | Start HTML compile job `{ "targets": ["html"], "profile?": "book" }` → **202-shaped** `{ job_id, job }` (**409** if busy) |

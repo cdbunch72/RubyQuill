@@ -201,11 +201,8 @@ def render_html_book_zip(
         (work / page.filename).write_text(rendered, encoding="utf-8")
 
     report(85, "Writing zip")
-    slug_safe = "".join(
-        c if c.isalnum() or c in "-_" else "_"
-        for c in (config.get("slug") or project_slug)
-    )
-    zip_path = root / "_exports" / job_id / f"{slug_safe}-html.zip"
+    # On-disk name stays job-scoped (safe path). Download name uses the title.
+    zip_path = root / "_exports" / job_id / f"{job_id}-html.zip"
     if zip_path.exists():
         zip_path.unlink()
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
@@ -225,11 +222,21 @@ def compile_html_to_zip(
     settings: Settings | None = None,
     progress: ProgressCb | None = None,
 ) -> dict[str, Any]:
+    from app.fs.backup_restore import download_basename
+    from app.fs.project import ProjectService
+
     zip_path = render_html_book_zip(
         project_slug, job_id=job_id, settings=settings, progress=progress
     )
+    try:
+        cfg = ProjectService(settings).get(project_slug)
+    except FileNotFoundError:
+        cfg = {}
+    book_title = str(cfg.get("book_title") or "").strip()
+    title = book_title or str(cfg.get("title") or "") or project_slug
+    artifact_name = f"{download_basename(title, fallback=project_slug)}-html.zip"
     return {
         "artifact_path": str(zip_path),
-        "artifact_name": zip_path.name,
+        "artifact_name": artifact_name,
         "size": zip_path.stat().st_size if zip_path.is_file() else 0,
     }

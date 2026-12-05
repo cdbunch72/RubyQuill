@@ -1193,9 +1193,9 @@ export function IdeShell({
   }, [projectSlug, callerSessionId, callerTabId]);
 
   const downloadBackup = useCallback(async () => {
-    const blob = await api.backupProject(projectSlug);
-    await saveBackupBlob(projectSlug, blob);
-  }, [projectSlug]);
+    const { blob, filename } = await api.backupProject(projectSlug);
+    await saveBackupBlob(projectTitle, blob, filename);
+  }, [projectSlug, projectTitle]);
 
   const renameProject = useCallback(async () => {
     const next = window.prompt("Rename project", projectTitle);

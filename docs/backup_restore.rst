@@ -16,7 +16,8 @@ Backup
 ------
 
 From the Project ribbon (or home-screen project actions), choose **Backup**.
-RubyQuill downloads a zip named like ``{slug}-YYYY-MM-DD.zip``.
+RubyQuill downloads a zip named like ``{project title}-YYYY-MM-DD.zip``
+(the human title, not the URL-encoded folder slug).
 
 The archive:
 

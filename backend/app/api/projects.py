@@ -304,10 +304,14 @@ def patch_project_config(slug: str, body: ProjectConfigPatch) -> dict[str, Any]:
 def backup_project_zip(slug: str) -> FileResponse:
     project_slug = _slug_param(slug)
     try:
+        project = ProjectService().get(project_slug)
         path = backup_project(project_slug)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    filename = backup_download_filename(project_slug)
+    filename = backup_download_filename(
+        str(project.get("title") or ""),
+        fallback=project_slug,
+    )
     return FileResponse(
         path,
         media_type="application/zip",

@@ -322,7 +322,20 @@ export const api = {
       credentials: "include",
     });
     if (!res.ok) throw new Error(`Backup failed: ${res.status}`);
-    return res.blob();
+    const blob = await res.blob();
+    const cd = res.headers.get("content-disposition") || "";
+    const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(cd);
+    let filename: string | undefined;
+    if (match?.[1]) {
+      try {
+        filename = decodeURIComponent(match[1]);
+      } catch {
+        filename = match[1];
+      }
+    } else if (match?.[2]) {
+      filename = match[2];
+    }
+    return { blob, filename };
   },
 
   restoreProject: async (
@@ -630,9 +643,18 @@ export const api = {
     }
     const blob = await res.blob();
     const cd = res.headers.get("content-disposition") || "";
-    const match = /filename="?([^";]+)"?/i.exec(cd);
-    const filename = match?.[1] || `${slug}-html.zip`;
-    return { blob, filename };
+    const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(cd);
+    let filename: string | undefined;
+    if (match?.[1]) {
+      try {
+        filename = decodeURIComponent(match[1]);
+      } catch {
+        filename = match[1];
+      }
+    } else if (match?.[2]) {
+      filename = match[2];
+    }
+    return { blob, filename: filename || "manuscript-html.zip" };
   },
 
   listImages: (slug: string) =>

@@ -142,8 +142,8 @@ export function ProjectHome({ onOpened }: Props) {
     }
     if (window.confirm("Download a backup first?")) {
       try {
-        const blob = await api.backupProject(slug);
-        await saveBackupBlob(slug, blob);
+        const { blob, filename } = await api.backupProject(slug);
+        await saveBackupBlob(projectTitle, blob, filename);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
         return;

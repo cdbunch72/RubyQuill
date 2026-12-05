@@ -1,4 +1,4 @@
-/** Save a RubyQuill project backup blob as ``{slug}-YYYY-MM-DD.zip``. */
+/** Save a RubyQuill project backup blob as ``{title}-YYYY-MM-DD.zip``. */
 
 function utcDateStamp(d = new Date()): string {
   const y = d.getUTCFullYear();
@@ -7,8 +7,24 @@ function utcDateStamp(d = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
-export function backupSuggestedFilename(slug: string, when = new Date()): string {
-  return `${slug}-${utcDateStamp(when)}.zip`;
+/** Human download stem from project title (browser/OS may further sanitize). */
+export function downloadBasename(
+  title: string | null | undefined,
+  fallback = "project"
+): string {
+  const cleaned = String(title || "")
+    .replace(/\0/g, " ")
+    .replace(/[/\\]/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  return cleaned || fallback;
+}
+
+export function backupSuggestedFilename(
+  title: string,
+  when = new Date()
+): string {
+  return `${downloadBasename(title)}-${utcDateStamp(when)}.zip`;
 }
 
 type SaveFilePickerWindow = Window & {
@@ -30,14 +46,18 @@ type SaveFilePickerWindow = Window & {
  * Prefer the File System Access save picker when available; otherwise fall
  * back to an ``<a download>`` navigation. User cancel (AbortError) is silent.
  */
-export async function saveBackupBlob(slug: string, blob: Blob): Promise<void> {
-  const suggestedName = backupSuggestedFilename(slug);
+export async function saveBackupBlob(
+  title: string,
+  blob: Blob,
+  suggestedName?: string
+): Promise<void> {
+  const name = suggestedName || backupSuggestedFilename(title);
   const w = window as SaveFilePickerWindow;
 
   if (typeof w.showSaveFilePicker === "function") {
     try {
       const handle = await w.showSaveFilePicker({
-        suggestedName,
+        suggestedName: name,
         types: [
           {
             description: "RubyQuill backup",
@@ -60,7 +80,7 @@ export async function saveBackupBlob(slug: string, blob: Blob): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = suggestedName;
+  a.download = name;
   a.click();
   URL.revokeObjectURL(url);
 }

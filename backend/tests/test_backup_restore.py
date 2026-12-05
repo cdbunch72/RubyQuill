@@ -25,7 +25,11 @@ from app.fs.project import create_project_layout
 
 def test_backup_download_filename_utc_date():
     when = datetime(2025, 11, 30, 15, 0, tzinfo=timezone.utc)
-    assert backup_download_filename("My%20Novel", when) == "My%20Novel-2025-11-30.zip"
+    assert backup_download_filename("My Novel", when) == "My Novel-2025-11-30.zip"
+    assert (
+        backup_download_filename("  Nested/Name  ", when)
+        == "Nested Name-2025-11-30.zip"
+    )
 
 
 def test_backup_and_restore_create(settings: Settings, user_id: str):
