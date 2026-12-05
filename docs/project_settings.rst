@@ -14,7 +14,20 @@ General
 
 * **Project title** — shown read-only here. Use **Rename** on the Project
   ribbon to change the title (that also renames the project folder on disk).
-* **Author** — used in compile templates and imprint metadata.
+  Rename (and delete / restore-overwrite) is limited to the project
+  **owner**.
+* **Owner** — shown read-only. Set when the project is created (from your
+  App Config user name). Ownership transfer is not available in the UI yet.
+* **Author** — export / byline metadata used in compile templates and imprint
+  fields. Independent of who currently holds the edit lock.
+* **Custom / cloud path** — when the project was created or linked with a
+  folder outside the default projects directory, that path is shown
+  read-only here.
+* **Shared (between computers or collaborators e.g. through cloud drive)** —
+  Off by default. Requires a custom project path. Enables lock request/yield
+  and syncing revision history for multi-machine or multi-person *handoff*.
+  It does **not** allow two people to edit the same project at once.
+  Walkthrough: :ref:`help_cloud_shared`.
 
 .. _help_settings_export:
 

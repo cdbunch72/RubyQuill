@@ -13,7 +13,7 @@ RubyQuill is a local story IDE: a Python FastAPI backend owns the filesystem, an
 Optional:
 
 - **Git** (CLI) — not required to run RubyQuill; checkpoints use embedded [Dulwich](https://www.dulwich.io/). Install only if you want to inspect project repos from a shell.
-- **Cloud / shared folders** — create or link a project with a custom path, then enable **Shared** in Project Settings → General for multi-machine lock negotiation (history syncs via `_meta/rq-git.bundle`).
+- **Cloud / shared folders** — create or link a project with a custom path, then enable **Shared** in Project Settings → General for multi-machine or multi-collaborator *handoff* (still one writer at a time; history syncs via `_meta/rq-git.bundle`). Each machine still needs local space under `projects_dir` for `_wal/` and git. User manual: `/help/` → *Cloud drives and shared projects*.
 - **Podman** (or Docker) — single-container deploy via [`Containerfile`](./Containerfile)
 
 HTML manuscript export is built into the backend (no Pandoc). DOCX/EPUB writers come later.
@@ -216,6 +216,8 @@ Example first-run `config.toml` (duration defaults are commented out — uncomme
 
 ```toml
 projects_dir = "/home/you/.local/share/RubyQuill"
+# user_name = "you"
+# machine_name = "workstation"
 
 # Durations: seconds, or 30m / 12h / 7d / 2w / 1y (max 1y = 365d)
 # lock_stale = "30m"
@@ -224,20 +226,34 @@ projects_dir = "/home/you/.local/share/RubyQuill"
 # git_auto_commit = "10m"
 
 # wal_checkpoint_interval_seconds = 30
+# wal_idle_flush_seconds = 45
+# wal_max_flush_seconds = 180
+# lock_request_timeout_seconds = 45
+# lock_sync_wait_seconds = 90
+# lock_heartbeat_disk_seconds = 120
 ```
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `projects_dir` | `$XDG_DATA_HOME/RubyQuill` | Where manuscript folders live |
+| `projects_dir` | `$XDG_DATA_HOME/RubyQuill` | Machine-local project roots (always used; see below) |
+| `user_name` | OS username or `local_admin` | Local actor id (locks, Restore Points, git) |
+| `machine_name` | hostname | Shown in lock negotiation dialogs |
 | `lock_stale` | `30m` | When a project edit lock is considered abandoned |
 | `session_cookie_max_age` | `30d` | Browser `rq_session` cookie lifetime (independent of lock) |
 | `session_store_ttl` | `5w` | Delete idle XDG session store files |
 | `git_auto_commit` | `10m` | Periodic git auto-checkpoint interval |
-| `wal_checkpoint_interval_seconds` | `30` | How often dirty scenes flush HTML to disk (plain seconds) |
+| `wal_checkpoint_interval_seconds` | `30` | Non-shared dirty-scene HTML flush interval (plain seconds) |
+| `wal_idle_flush_seconds` | `45` | Shared: flush after typing stops |
+| `wal_max_flush_seconds` | `180` | Shared: max flush while continuously dirty |
+| `lock_request_timeout_seconds` | `45` | Shared: idle auto-yield countdown |
+| `lock_sync_wait_seconds` | `90` | Shared: wait before sync-warning force |
+| `lock_heartbeat_disk_seconds` | `120` | Shared: min interval to rewrite `.rq.lock` on disk |
 
-Durations accept bare seconds or `m` / `h` / `d` / `w` / `1y` (365d max). You can also change these via `GET` / `PUT` `/api/config` (see the docs UI).
+Durations accept bare seconds or `m` / `h` / `d` / `w` / `1y` (365d max). You can also change these via **App Config** in the UI or `GET` / `PUT` `/api/config`.
 
-Projects are stored as directories under `projects_dir`, named with a **URL-encoded slug** of the title (e.g. `My Novel` → `My%20Novel`).
+Projects are addressed by a **URL-encoded slug** of the title (e.g. `My Novel` → `My%20Novel`). By default the full tree lives under `projects_dir/<slug>/`. With a **custom path** (cloud folder), manuscript content lives at that path while `projects_dir/<slug>/` still holds `_wal/`, the path pointer, and local git — **XDG / `projects_dir` disk space is always required** on each machine that opens the project.
+
+**Shared** projects (custom path + project setting `shared: true`) use lock request/yield for handoff between computers or collaborators. Still **one writer at a time**. See the user manual *Cloud drives and shared projects*.
 
 ---
 
@@ -245,14 +261,14 @@ Projects are stored as directories under `projects_dir`, named with a **URL-enco
 
 1. Start **backend**, then **frontend** (sections above).
 2. Open http://127.0.0.1:5173.
-3. Enter a title and create a project, or open an existing one.
+3. Optionally open **App Config** and set `user_name` / `machine_name`. Enter a title and create a project (optional custom/cloud path), **Link existing folder**, or open one from the list.
 4. Use the IDE: **Binder** (~22%) | **Editor** (~50%) | **Story Bible Inspector** (~28%).  
    Toggle the inspector with the toolbar or `Ctrl+\`.
-5. Edit in the TipTap canvas — steps stream to the WAL; checkpoints write HTML every ~30s (or on save / scene switch).
+5. Edit in the TipTap canvas — steps stream to the local WAL; checkpoints write HTML on an interval (or on save / scene switch). Shared projects use a slower idle/max flush so cloud sync is not flooded.
 6. Open the **Story Bible** inspector tab to add Characters / Locations / Lore. Names and aliases highlight in the editor (hover for a summary). Right-click the editor for spellcheck suggestions, **Add to Dictionary**, or **Create Lore Card from Selection**.
-7. Closing cleanly (or waiting for the git interval) creates auto-checkpoint commits in that project’s `.git`.
+7. Closing cleanly (or waiting for the git interval) creates auto-checkpoint commits in that project’s git store.
 
-Session locking: the first tab that opens a project holds `.rq.lock`. A second tab opens **read-only** until you force-acquire the lock or the lock goes stale.
+Session locking: the first tab that opens a project holds `.rq.lock`. A second tab opens **read-only** until you force-acquire (non-shared) or **Request Edit Lock** (Shared), or the lock goes stale. Shared handoff is still one writer at a time — see `/help/` → *Cloud drives and shared projects*.
 
 ---
 
@@ -276,8 +292,10 @@ Archives must contain `rq.project_config.json`. New backups carry a `RubyQuill-b
 | Port 5173 or 8000 in use | Another process bound | Stop the other process, or change Vite/uvicorn ports (update CORS if you change frontend origin) |
 | Container UI blank / only API works | Static assets missing from image | Rebuild with `Containerfile`; confirm `/app/static/index.html` exists in the image |
 | `/help/` missing in container | Docs stage failed or image outdated | Rebuild with `Containerfile`; confirm `/app/static/help/index.html` exists in the image |
-| Stuck read-only | Another session holds the lock | Use **Force Acquire Lock**, wait for stale timeout, or delete `.rq.lock` only if you know no other writer is active |
-| Config / projects in unexpected places | `XDG_*` env vars | Check `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or set `projects_dir` in `config.toml` |
+| Stuck read-only | Another session holds the lock | Non-shared: **Force Acquire Lock** or wait for stale. Shared: **Request Edit Lock**; verify cloud sync before force. Do not delete `.rq.lock` unless you know no other writer is active |
+| Shared checkbox disabled | No custom path | Create/link with a custom folder path first |
+| Lock request never answers | Remote asleep or cloud paused | Resume sync; use sync-warning takeover only after verifying |
+| Config / projects in unexpected places | `XDG_*` env vars | Check `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or set `projects_dir` in `config.toml`. Custom-path projects still use local `projects_dir/<slug>/` for WAL/git |
 | Spellcheck always empty / errors | `spylls` not installed | Re-run `pip install -r requirements.txt` in the backend venv |
 | Proper names flagged as misspelled | Not in lore cards or project dict | Add a Story Bible card (name/aliases) or right-click **Add to Dictionary** |
 

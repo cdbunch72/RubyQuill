@@ -8,7 +8,9 @@ a zip you can archive or move between machines.
 
 This page is about **project archive** backup/restore. For comparing or
 rolling back a scene to an earlier Save/Close marker inside an open project,
-see :ref:`help_restore_points` (Revision Compare).
+see :ref:`help_restore_points` (Revision Compare). For keeping a live project
+in a cloud folder across computers, see :ref:`help_cloud_shared` (link the
+folder rather than relying only on zip backup).
 
 Backup
 ------
@@ -18,7 +20,10 @@ RubyQuill downloads a zip named like ``{slug}-YYYY-MM-DD.zip``.
 
 The archive:
 
-* Includes the project directory (without the live ``.rq.lock`` file)
+* Includes the **content** project directory (manuscript, config, Story Bible,
+  ``_meta/``, and so on)
+* Excludes live lock files (``.rq.lock``, ``.rq.lock.req``), the machine-local
+  WAL (``_wal/``), and the custom-path pointer
 * Carries a ``RubyQuill-backup;`` zip comment on new backups
 * Embeds recovery scripts at the archive root for offline rescue if the app
   is unavailable
@@ -29,9 +34,14 @@ Restore
 Choose **Restore…** and pick a ``.zip`` (or legacy ``.rquill``) archive.
 Archives must contain ``rq.project_config.json``.
 
+Restored projects land as **local** projects under your projects directory
+(Shared is turned off; re-link a custom path afterward if you need cloud
+handoff again).
+
 If the project slug already exists, RubyQuill asks how to proceed:
 
-* **Overwrite** the existing project (confirm when prompted), or
+* **Overwrite** the existing project (confirm when prompted) — only the
+  project **owner** may overwrite, or
 * **Restore as** a new project with a new title
 
 After a successful restore, open the project from the home screen.

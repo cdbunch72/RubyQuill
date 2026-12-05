@@ -11,13 +11,24 @@ Home screen
 
 When you open the app you land on the **home** screen:
 
-* Enter a title and create a **new project**, or
+* Enter a title and create a **new project** (optionally store it in a
+  **custom / cloud folder path**), or
 * Open an existing project from the list, or
+* **Link existing folder** to attach a project that already lives on disk or
+  in a cloud-synced directory (typical second-computer setup), or
 * Restore a backup archive (see :ref:`help_backup`).
 
-Use the theme control in the header to choose **System**, **Light**, or
-**Dark** chrome. On dark chrome you can also pick a light (cream) or dark
-editor page.
+Use **App Config** to set your **user name**, **machine name**, projects
+directory, and related intervals. Use the theme control to choose **System**,
+**Light**, or **Dark** chrome. On dark chrome you can also pick a light
+(cream) or dark editor page.
+
+Projects can live in a cloud-synced folder so you can move between computers
+or hand off to a collaborator. Turn on **Shared** only for those projects
+(Project Settings → General). RubyQuill still allows only **one active
+writer at a time**. Local data under your XDG projects directory is still
+used for crash protection and revision history — even when the manuscript
+itself is on a cloud drive. Full walkthrough: :ref:`help_cloud_shared`.
 
 .. _help_ide_layout:
 
@@ -40,7 +51,8 @@ Collapse or expand the inspector from the toolbar, or with
 Typical first session
 ---------------------
 
-1. Create or open a project from home.
+1. Create or open a project from home (or link a cloud folder on another
+   machine).
 2. Select a scene in the :ref:`help_binder` (or create one).
 3. Draft in the :ref:`help_editor`. Your work is protected continuously as
    you type; switching scenes also flushes promptly. Use **Save** when you
@@ -56,5 +68,8 @@ Read-only warning
 -----------------
 
 Only one browser tab holds the **write lock** for a project. A second tab
-opens read-only until you force-acquire the lock or the lock goes stale.
-Details: :ref:`help_sessions`.
+opens read-only until you take the lock or the lock goes stale.
+
+* Ordinary projects: **Force Acquire Lock**.
+* Shared custom-path projects: **Request Edit Lock** (yield / deny / sync
+  warning). See :ref:`help_sessions` and :ref:`help_cloud_shared`.

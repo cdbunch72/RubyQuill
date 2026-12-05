@@ -21,6 +21,7 @@ repository.
    story_bible
    spellcheck
    project_settings
+   cloud_shared
    compile_export
    backup_restore
    sessions
