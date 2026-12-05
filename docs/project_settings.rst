@@ -34,13 +34,20 @@ General
 Export
 ------
 
-Configure book export metadata used by the HTML book profile:
+Configure book export metadata used by HTML and EPUB compile:
 
-* Imprint name and optional imprint logo
-* Related export fields shown in the panel (content note, copyright, and
-  similar template inputs)
+* **Book title** — export title; leave blank to use the project title
+* **Cover image** — optional project image used as the EPUB cover
+* **Content note** — HTML index and EPUB centered page
+* **Dedication** — EPUB dedication page (HTML index does not use this)
+* **Copyright holder** — holder name only; templates add © and year
+* **Imprint name** and optional **imprint logo**
+* **Include font colors in docx / epub** — HTML always includes color CSS
+* **Compile targets** — preferred defaults (HTML / DOCX / EPUB); the
+  Compile dialog still lets you choose HTML and EPUB per run
 
-These values feed the generated site zip described in :ref:`help_compile`.
+These values feed the packages described in :ref:`help_compile`. Compile
+options can override them for a single job without saving here.
 
 .. _help_settings_styles:
 
@@ -73,8 +80,8 @@ Emoji
 
 Choose mono and color emoji font preferences and how emoji should export
 (``auto``, ``color``, or ``mono``). The editor always keeps a usable emoji
-fallback stack; compile subsets color emoji when appropriate and can fall
-back to mono for print-oriented output.
+fallback stack. HTML compile can subset color emoji; EPUB currently embeds
+mono emoji for broad e-reader compatibility.
 
 .. _help_settings_footnotes:
 

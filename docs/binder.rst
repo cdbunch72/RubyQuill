@@ -16,10 +16,14 @@ A typical manuscript tree contains:
 * **Chapters** — containers for scenes; may have a header image
 * **Scenes** — editable HTML documents you open in the editor
 * **Front matter / back matter** — special scenes compiled around the
-  main chapters (title pages, copyright, afterword, and similar)
+  main chapters (prefaces, afterwords, and similar binder material)
 
 Select a scene to load it in the editor. Selecting a folder focuses that
 part of the tree without changing the open scene until you pick a scene.
+
+When **Compile** is open, checkboxes appear on binder rows so you can
+include or exclude sections, chapters, scenes, and matter for that run.
+Everything starts selected. See :ref:`help_compile`.
 
 Creating and organizing
 -----------------------

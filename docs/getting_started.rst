@@ -61,7 +61,10 @@ Typical first session
 4. Open the Story Bible inspector to add characters, locations, or lore
    (see :ref:`help_story_bible`). Names and aliases highlight in the
    editor.
-5. Close the project cleanly when you are done so the write lock is
+5. When you want a reader-facing package, use **Compile** for an HTML
+   site zip and/or EPUB (:ref:`help_compile`). Set cover, dedication, and
+   imprint under Project Settings → Export first if you need them.
+6. Close the project cleanly when you are done so the write lock is
    released, a Restore Point is recorded, and your latest work is saved.
 
 Read-only warning

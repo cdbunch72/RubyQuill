@@ -104,7 +104,8 @@ which curates families with very generous licensing suitable for
 distribution. Default Normal style uses Source Serif 4.
 
 Emoji rendering (mono vs color, export preference) is configured under
-:ref:`help_settings_emoji`.
+:ref:`help_settings_emoji`. HTML compile can embed color emoji; EPUB
+currently embeds mono emoji for reader compatibility.
 
 .. _help_footnotes:
 
@@ -120,7 +121,7 @@ Comments
 --------
 
 Comments are authoring annotations in the canvas. They are **stripped at
-compile** and do not appear in the HTML book zip.
+compile** and do not appear in the HTML zip or EPUB.
 
 Images
 ------

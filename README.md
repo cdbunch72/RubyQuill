@@ -1,6 +1,7 @@
-# RubyQuill
+# <img src="logo/RubyQuill_logo.svg" alt="RubyQuill" width="40" height="40" /> RubyQuill
 
-Local filesystem-first story IDE for drafting, worldbuilding, and manuscript export.
+Local filesystem-first story IDE for drafting, worldbuilding, and manuscript
+export (HTML site zip and EPUB 3).
 
 ## Stack
 

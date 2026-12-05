@@ -267,6 +267,7 @@ Projects are addressed by a **URL-encoded slug** of the title (e.g. `My Novel` �
 5. Edit in the TipTap canvas — steps stream to the local WAL; checkpoints write HTML on an interval (or on save / scene switch). Shared projects use a slower idle/max flush so cloud sync is not flooded.
 6. Open the **Story Bible** inspector tab to add Characters / Locations / Lore. Names and aliases highlight in the editor (hover for a summary). Right-click the editor for spellcheck suggestions, **Add to Dictionary**, or **Create Lore Card from Selection**.
 7. Closing cleanly (or waiting for the git interval) creates auto-checkpoint commits in that project’s git store.
+8. **Compile** (Project ribbon) builds an HTML site zip and/or EPUB 3 ebook. Export metadata and cover live under Project Settings → Export; details in the in-app manual at `/help/` → *Compile and export*.
 
 Session locking: the first tab that opens a project holds `.rq.lock`. A second tab opens **read-only** until you force-acquire (non-shared) or **Request Edit Lock** (Shared), or the lock goes stale. Shared handoff is still one writer at a time — see `/help/` → *Cloud drives and shared projects*.
 
