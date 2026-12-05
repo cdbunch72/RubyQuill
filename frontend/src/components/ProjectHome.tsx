@@ -3,8 +3,10 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { api, tryRestoreProject } from "@/api/client";
 import type { OpenProjectResult, ProjectSummary } from "@/api/types";
 import { AppConfigDialog } from "@/components/AppConfigDialog";
+import { HelpButton } from "@/components/HelpButton";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { openHelp } from "@/lib/help";
 import { saveBackupBlob } from "@/lib/downloadBackup";
 import { getTabId, patchAppSession } from "@/lib/session";
 
@@ -49,6 +51,16 @@ export function ProjectHome({ onOpened }: Props) {
     const t = window.setTimeout(() => renameInputRef.current?.focus(), 0);
     return () => window.clearTimeout(t);
   }, [conflict]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "F1") return;
+      e.preventDefault();
+      openHelp("getting_started");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const open = async (slug: string, projectTitle: string) => {
     setBusy(true);
@@ -271,6 +283,7 @@ export function ProjectHome({ onOpened }: Props) {
           App Config
         </Button>
         <ThemeToggle />
+        <HelpButton topic="getting_started" title="Help (F1)" />
       </div>
       <AppConfigDialog open={appConfigOpen} onOpenChange={setAppConfigOpen} />
       <div className="w-full max-w-lg space-y-8">

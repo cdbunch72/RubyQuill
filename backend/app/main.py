@@ -35,6 +35,24 @@ def _resolve_static_dir() -> Path | None:
     return None
 
 
+def _resolve_help_dir(static_dir: Path | None) -> Path | None:
+    """User manual HTML (Sphinx). Env, then SPA static/help, then repo docs/_build."""
+    raw = os.environ.get("RUBYQUILL_HELP_DIR")
+    if raw:
+        path = Path(raw).expanduser()
+        if path.is_dir() and (path / "index.html").is_file():
+            return path
+    if static_dir is not None:
+        bundled = static_dir / "help"
+        if bundled.is_dir() and (bundled / "index.html").is_file():
+            return bundled
+    # backend/app/main.py → repo root / docs/_build/html (local Vite + API)
+    repo_build = Path(__file__).resolve().parents[2] / "docs" / "_build" / "html"
+    if repo_build.is_dir() and (repo_build / "index.html").is_file():
+        return repo_build
+    return None
+
+
 app = FastAPI(
     title="RubyQuill",
     description="Local filesystem-first story IDE backend",
@@ -82,8 +100,17 @@ def me() -> dict[str, object]:
     return {"user": get_current_user()}
 
 
-# Mount SPA last so /api and /ws keep precedence. Absent in pure-API dev.
+# Help before SPA so /help works in API-only and Vite-proxy local dev.
 _static_dir = _resolve_static_dir()
+_help_dir = _resolve_help_dir(_static_dir)
+if _help_dir is not None:
+    app.mount(
+        "/help",
+        StaticFiles(directory=str(_help_dir), html=True),
+        name="help",
+    )
+
+# Mount SPA last so /api, /ws, and /help keep precedence. Absent in pure-API dev.
 if _static_dir is not None:
     app.mount(
         "/",

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { api } from "@/api/client";
 import type { CompileJob, ProjectConfig } from "@/api/types";
+import { HelpButton } from "@/components/HelpButton";
 import { Button } from "@/components/ui/button";
 import { saveCompileBlob } from "@/lib/downloadCompile";
 
@@ -180,9 +181,12 @@ export function CompileDialog({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-ink-900/40" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(32rem,94vw)] max-h-[90vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-ink-200 bg-paper p-4 shadow-lg">
-          <Dialog.Title className="font-display text-lg text-ink-900">
-            Compile
-          </Dialog.Title>
+          <div className="flex items-start justify-between gap-2">
+            <Dialog.Title className="font-display text-lg text-ink-900">
+              Compile
+            </Dialog.Title>
+            <HelpButton topic="compile" title="Help: Compile" />
+          </div>
           <Dialog.Description className="mt-1 text-sm text-ink-600">
             Build HTML site zip and/or EPUB. Use binder checkboxes to choose
             content; Compile options override export fields for this run.

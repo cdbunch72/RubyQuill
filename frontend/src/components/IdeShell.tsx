@@ -13,6 +13,12 @@ import {
   type ImperativePanelHandle,
 } from "react-resizable-panels";
 import { PanelRightClose, PanelRightOpen, Save } from "lucide-react";
+import { HelpButton } from "@/components/HelpButton";
+import {
+  helpTopicForSettingsTab,
+  openHelp,
+  type HelpTopic,
+} from "@/lib/help";
 import { api, connectProjectSocket, encodeSlug } from "@/api/client";
 import type {
   CustomStyles,
@@ -1422,10 +1428,24 @@ export function IdeShell({
         e.preventDefault();
         toggleInspector();
       }
+      if (e.key === "F1") {
+        e.preventDefault();
+        let topic: HelpTopic = "editor";
+        if (compileOpen) topic = "compile";
+        else if (settingsOpen) topic = helpTopicForSettingsTab(settingsTab);
+        else if (appConfigOpen) topic = "getting_started";
+        openHelp(topic);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggleInspector]);
+  }, [
+    toggleInspector,
+    compileOpen,
+    settingsOpen,
+    settingsTab,
+    appConfigOpen,
+  ]);
 
   useEffect(() => {
     const panel = inspectorRef.current;
@@ -1639,6 +1659,7 @@ export function IdeShell({
             App Config
           </Button>
           <ThemeToggle />
+          <HelpButton topic="getting_started" title="Help (F1)" />
           <Button
             size="icon"
             variant="ghost"
@@ -1805,6 +1826,7 @@ export function IdeShell({
                 styles={customStyles}
                 projectFonts={projectFonts}
                 initialTab={settingsTab}
+                onTabChange={setSettingsTab}
                 onSaved={onSettingsSaved}
                 onStylesSaved={(s) => setCustomStyles(s)}
                 onFontsChange={(f) => setProjectFonts(f)}

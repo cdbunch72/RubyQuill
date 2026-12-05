@@ -5,6 +5,8 @@ import type {
   ProjectConfig,
   ProjectFont,
 } from "@/api/types";
+import { HelpButton } from "@/components/HelpButton";
+import { helpTopicForSettingsTab } from "@/lib/help";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { EmojiPanel } from "./settings/EmojiPanel";
@@ -42,6 +44,7 @@ type Props = {
   styles: CustomStyles | undefined;
   projectFonts: ProjectFont[];
   initialTab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
   onSaved: (config: ProjectConfig) => void;
   onStylesSaved: (styles: CustomStyles) => void;
   onFontsChange: (fonts: ProjectFont[]) => void;
@@ -55,6 +58,7 @@ export function ProjectSettingsDialog({
   styles,
   projectFonts,
   initialTab = "general",
+  onTabChange,
   onSaved,
   onStylesSaved,
   onFontsChange,
@@ -65,6 +69,11 @@ export function ProjectSettingsDialog({
     if (open) setTab(initialTab);
   }, [open, initialTab]);
 
+  const selectTab = (next: SettingsTab) => {
+    setTab(next);
+    onTabChange?.(next);
+  };
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -74,11 +83,17 @@ export function ProjectSettingsDialog({
             <Dialog.Title className="font-display text-lg text-ink-900">
               Project settings
             </Dialog.Title>
-            <Dialog.Close asChild>
-              <Button type="button" size="sm" variant="ghost">
-                Close
-              </Button>
-            </Dialog.Close>
+            <div className="flex items-center gap-1">
+              <HelpButton
+                topic={helpTopicForSettingsTab(tab)}
+                title={`Help: ${tab}`}
+              />
+              <Dialog.Close asChild>
+                <Button type="button" size="sm" variant="ghost">
+                  Close
+                </Button>
+              </Dialog.Close>
+            </div>
           </div>
           <div className="grid min-h-0 flex-1 grid-cols-[10rem_1fr]">
             <nav className="overflow-y-auto border-r border-ink-200 bg-ink-50 p-2">
@@ -93,7 +108,7 @@ export function ProjectSettingsDialog({
                           ? "bg-paper font-medium text-ink-900 shadow-sm"
                           : "text-ink-600 hover:bg-ink-100 hover:text-ink-900"
                       )}
-                      onClick={() => setTab(t.id)}
+                      onClick={() => selectTab(t.id)}
                     >
                       {t.label}
                     </button>

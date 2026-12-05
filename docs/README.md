@@ -28,4 +28,9 @@ make livehtml
 Open `_build/html/index.html` in a browser, or serve the folder with any
 static file server.
 
+With the backend running (Vite proxies `/help`), a successful `make html`
+also makes the manual available at http://127.0.0.1:5173/help/ — the API
+serves `docs/_build/html` in local/API-only mode, or `/app/static/help` in
+the container. Override with `RUBYQUILL_HELP_DIR` if needed.
+
 Do **not** install these requirements into the backend venv.

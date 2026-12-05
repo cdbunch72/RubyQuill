@@ -12,8 +12,13 @@ Global (project open)
 ================================  =========================================
 Shortcut                          Action
 ================================  =========================================
+:kbd:`F1`                         Open context help in a new tab
 :kbd:`Ctrl+\\` / :kbd:`Cmd+\\`    Toggle Story Bible inspector pane
 ================================  =========================================
+
+The header **?** button also opens the manual. With Project settings or
+Compile open, :kbd:`F1` jumps to that topic; otherwise it opens the editor
+help page (Getting started from the home screen).
 
 Editor
 ------
