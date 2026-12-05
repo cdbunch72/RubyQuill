@@ -29,6 +29,4 @@ Story Bible card or add the spelling to the project dictionary.
 When spellcheck is empty or errors
 ----------------------------------
 
-If suggestions never appear, the backend spellcheck dependency may be
-missing or the API unreachable — see :ref:`help_troubleshooting` and
-``INSTALL.md``.
+If suggestions never appear, see :ref:`help_troubleshooting`.

@@ -33,5 +33,5 @@ Closing cleanly
 ---------------
 
 Use **Close** on the Project ribbon (or leave via home) so RubyQuill can
-checkpoint, release the lock, and shut down the live connection. Prefer that
-over killing the browser tab when you can.
+save, release the lock, and disconnect cleanly. Prefer that over killing the
+browser tab when you can.

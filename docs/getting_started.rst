@@ -42,13 +42,13 @@ Typical first session
 
 1. Create or open a project from home.
 2. Select a scene in the :ref:`help_binder` (or create one).
-3. Draft in the :ref:`help_editor`. Changes stream to a write-ahead log;
-   checkpoints write HTML periodically and on save / scene switch.
+3. Draft in the :ref:`help_editor`. Your work auto-saves as you write;
+   an explicit Save or switching scenes also writes promptly.
 4. Open the Story Bible inspector to add characters, locations, or lore
    (see :ref:`help_story_bible`). Names and aliases highlight in the
    editor.
-5. Close the project cleanly when you are done so the lock is released and
-   an auto-checkpoint can commit.
+5. Close the project cleanly when you are done so the write lock is
+   released and your latest work is saved.
 
 Read-only warning
 -----------------

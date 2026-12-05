@@ -14,10 +14,9 @@ The fixed toolbar uses tabs:
 
 **Project**
   New, Open, Close, Save, Backup, Restore, Compile, Rename, Delete.
-  Close flushes a checkpoint and releases the write lock. Save checkpoints
-  and creates a Git commit. Compile opens the compile dialog
-  (:ref:`help_compile`). Backup and restore are covered in
-  :ref:`help_backup`.
+  Close saves your work and releases the write lock. Save writes
+  immediately. Compile opens the compile dialog (:ref:`help_compile`).
+  Backup and restore are covered in :ref:`help_backup`.
 
 **Home**
   Paragraph and character style pickers, paintbrush (opens Styles in project
@@ -52,8 +51,11 @@ Fonts
 -----
 
 Style faces are limited to **bundled core fonts** plus any **project fonts**
-you add under Fonts settings. The app does not expose operating-system fonts
-in the style picker. Default Normal style uses Source Serif 4.
+you add under Fonts settings. Operating-system fonts are not listed in the
+style picker: many system faces have restricted licenses that make them a
+poor fit for published manuscripts. Project fonts come from Google Fonts,
+which curates families with very generous licensing suitable for
+distribution. Default Normal style uses Source Serif 4.
 
 Emoji rendering (mono vs color, export preference) is configured under
 :ref:`help_settings_emoji`.

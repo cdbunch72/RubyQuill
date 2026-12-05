@@ -4,8 +4,8 @@ Binder
 ======
 
 The binder is the left pane: your manuscript outline, front and back matter,
-and trash. Drag items to reorder; structural edits are checkpointed with the
-rest of the project.
+and trash. Drag items to reorder; structural edits are saved with the rest of
+the project.
 
 Tree structure
 --------------

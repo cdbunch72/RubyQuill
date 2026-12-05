@@ -38,3 +38,9 @@ Offline recovery
 If you cannot run RubyQuill, unzip the backup and follow
 ``Recover_my_manuscript.txt`` inside the archive (``recover_manuscript.py`` /
 ``recover_manuscript.ps1``).
+
+Those scripts are meant to do little more than **rescue your words** into
+readable files. Styles, Story Bible cards, and other project structure still
+exist inside the backup archive, but the recovery scripts do not reconstruct
+them into an easy-to-use project. Prefer restoring through RubyQuill when you
+can.
