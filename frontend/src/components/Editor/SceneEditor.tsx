@@ -180,10 +180,10 @@ export function SceneEditor({
         ),
       },
       handleDOMEvents: {
-        contextmenu: (_view, event) => {
-          event.preventDefault();
-          return true;
-        },
+        // Do not preventDefault: Radix ContextMenu skips open when
+        // defaultPrevented is already true (composeEventHandlers).
+        // Radix preventDefaults itself when opening.
+        contextmenu: () => false,
       },
     },
     onTransaction: ({ editor: ed, transaction }) => {

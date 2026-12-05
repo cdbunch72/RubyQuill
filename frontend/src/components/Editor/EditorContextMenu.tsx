@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { api } from "@/api/client";
@@ -14,20 +14,40 @@ type Props = {
   children: ReactNode;
 };
 
-function wordAtSelection(editor: Editor): string {
-  const { from, to, empty } = editor.state.selection;
-  if (!empty) {
-    return editor.state.doc.textBetween(from, to, " ").trim();
+type WordHit = { word: string; from: number; to: number };
+
+function wordRangeAtPos(editor: Editor, pos: number): WordHit | null {
+  const $pos = editor.state.doc.resolve(pos);
+  if (!$pos.parent.isTextblock) return null;
+  const parentStart = $pos.start();
+  const text = $pos.parent.textContent;
+  let offset = Math.min(Math.max($pos.parentOffset, 0), text.length);
+  // If clicked just after a word (on space/punct), prefer the preceding word char.
+  if (
+    offset > 0 &&
+    (offset === text.length || !/[A-Za-z'-]/.test(text[offset]!)) &&
+    /[A-Za-z'-]/.test(text[offset - 1]!)
+  ) {
+    offset -= 1;
   }
-  const $from = editor.state.selection.$from;
-  const parent = $from.parent;
-  const offset = $from.parentOffset;
-  const text = parent.textContent;
   let start = offset;
   let end = offset;
   while (start > 0 && /[A-Za-z'-]/.test(text[start - 1]!)) start -= 1;
   while (end < text.length && /[A-Za-z'-]/.test(text[end]!)) end += 1;
-  return text.slice(start, end).trim();
+  const word = text.slice(start, end).trim();
+  if (!word) return null;
+  return { word, from: parentStart + start, to: parentStart + end };
+}
+
+/** Word under pointer — does not move the editor selection/caret. */
+function wordAtCoords(
+  editor: Editor,
+  clientX: number,
+  clientY: number
+): WordHit | null {
+  const coords = editor.view.posAtCoords({ left: clientX, top: clientY });
+  if (!coords) return null;
+  return wordRangeAtPos(editor, coords.pos);
 }
 
 export function EditorContextMenu({
@@ -41,6 +61,8 @@ export function EditorContextMenu({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [activeWord, setActiveWord] = useState("");
   const [misspelled, setMisspelled] = useState(false);
+  const clickRef = useRef<{ x: number; y: number } | null>(null);
+  const activeRangeRef = useRef<{ from: number; to: number } | null>(null);
 
   const item = (
     label: string,
@@ -60,26 +82,26 @@ export function EditorContextMenu({
   );
 
   const replaceWord = (replacement: string) => {
-    const { empty } = editor.state.selection;
+    const range = activeRangeRef.current;
+    if (range) {
+      editor
+        .chain()
+        .focus()
+        .insertContentAt({ from: range.from, to: range.to }, replacement)
+        .run();
+      return;
+    }
+    const { empty, from } = editor.state.selection;
     if (!empty) {
       editor.chain().focus().insertContent(replacement).run();
       return;
     }
-    const $from = editor.state.selection.$from;
-    const parentStart = $from.start();
-    const text = $from.parent.textContent;
-    const offset = $from.parentOffset;
-    let start = offset;
-    let end = offset;
-    while (start > 0 && /[A-Za-z'-]/.test(text[start - 1]!)) start -= 1;
-    while (end < text.length && /[A-Za-z'-]/.test(text[end]!)) end += 1;
+    const hit = wordRangeAtPos(editor, from);
+    if (!hit) return;
     editor
       .chain()
       .focus()
-      .insertContentAt(
-        { from: parentStart + start, to: parentStart + end },
-        replacement
-      )
+      .insertContentAt({ from: hit.from, to: hit.to }, replacement)
       .run();
   };
 
@@ -88,9 +110,14 @@ export function EditorContextMenu({
       setSuggestions([]);
       setActiveWord("");
       setMisspelled(false);
+      activeRangeRef.current = null;
       return;
     }
-    const word = wordAtSelection(editor);
+    const click = clickRef.current;
+    const hit =
+      click != null ? wordAtCoords(editor, click.x, click.y) : null;
+    const word = hit?.word ?? "";
+    activeRangeRef.current = hit ? { from: hit.from, to: hit.to } : null;
     setActiveWord(word);
     if (!word) {
       setSuggestions([]);
@@ -100,10 +127,10 @@ export function EditorContextMenu({
     void api
       .spellcheck(projectSlug, [word.replace(/['’]s$/i, "")])
       .then((res) => {
-        const hit = res.misspelled[0];
-        if (hit) {
+        const miss = res.misspelled[0];
+        if (miss) {
           setMisspelled(true);
-          setSuggestions(hit.suggestions);
+          setSuggestions(miss.suggestions);
         } else {
           setMisspelled(false);
           setSuggestions([]);
@@ -118,7 +145,14 @@ export function EditorContextMenu({
   return (
     <ContextMenu.Root onOpenChange={onOpenChange}>
       <ContextMenu.Trigger asChild>
-        <div className="h-full">{children}</div>
+        <div
+          className="h-full"
+          onContextMenu={(e) => {
+            clickRef.current = { x: e.clientX, y: e.clientY };
+          }}
+        >
+          {children}
+        </div>
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content
