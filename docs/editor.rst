@@ -13,10 +13,13 @@ Toolbar tabs
 The fixed toolbar uses tabs:
 
 **Project**
-  New, Open, Close, Save, Backup, Restore, Compile, Rename, Delete.
-  Close saves your work and releases the write lock. Save writes
-  immediately. Compile opens the compile dialog (:ref:`help_compile`).
-  Backup and restore are covered in :ref:`help_backup`.
+  New, Open, Close, Save, Backup, Restore, Compile, Revision Compare,
+  Rename, Delete.
+  **Save** and **Close** create a :ref:`help_restore_points` (and Close
+  releases the write lock). Opening another project closes the current one
+  the same way. Compile opens the compile dialog (:ref:`help_compile`).
+  Backup and archive restore are covered in :ref:`help_backup`.
+  Revision Compare is described below.
 
 **Home**
   Paragraph and character style pickers, paintbrush (opens Styles in project
@@ -33,6 +36,49 @@ The fixed toolbar uses tabs:
 
 **Insert**
   Scene break, footnote, comment, image, and heading shortcuts.
+
+.. _help_restore_points:
+
+Restore Points and Revision Compare
+-----------------------------------
+
+While you write, RubyQuill continuously protects your work (keystroke journal
+and periodic HTML flushes). Those durability writes are **not** the same as
+**Restore Points** — the intentional revision markers you use to ask “what
+changed?” and to roll a scene back.
+
+**When Restore Points are created**
+
+* **Save** (toolbar or :kbd:`Ctrl+S` / :kbd:`Cmd+S`)
+* **Close** (including leaving the project to open or create another)
+* Entering **Revision Compare** (a tip point is created first so compare has
+  a stable “now”)
+* After **Restore scene to base** from the compare bar
+
+Each point records who created it and when. Times are stored in UTC and shown
+in your local timezone in the UI.
+
+**Revision Compare**
+
+1. Open a scene, then choose **Revision Compare** on the Project ribbon
+   (history icon).
+2. RubyQuill creates a tip Restore Point, then compares the open scene to an
+   earlier point (pick another base from the bar if you like).
+3. Differences appear in the canvas:
+
+   * **Removed** text — red with strikethrough
+   * **Added** text — green with a wavy underline
+   * A replacement is one linked change: click either half to revert both
+
+4. **Restore scene to base** replaces the live scene with the selected older
+   snapshot (and records a new Restore Point).
+5. **Done** leaves compare mode. Your tip document (including any one-click
+   reverts you already applied) stays in the editor; use Save if you want
+   another named boundary.
+
+Compare is **scene-scoped** in this release (the scene you have open). It does
+not roll back the whole binder or project layout. Diff marks are display-only;
+they are never written into the scene HTML on disk.
 
 .. _help_styles_in_editor:
 

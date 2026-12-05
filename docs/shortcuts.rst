@@ -21,8 +21,11 @@ Editor
 ================================  =========================================
 Shortcut                          Action
 ================================  =========================================
-:kbd:`Ctrl+S` / :kbd:`Cmd+S`      Save now
+:kbd:`Ctrl+S` / :kbd:`Cmd+S`      Save (creates a Restore Point)
 ================================  =========================================
+
+Revision Compare is opened from the Project ribbon (history control), not a
+keyboard shortcut. See :ref:`help_restore_points`.
 
 Binder
 ------

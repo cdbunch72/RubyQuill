@@ -6,6 +6,10 @@ Backup and restore
 Projects live as ordinary folders on disk. Backup packages that folder into
 a zip you can archive or move between machines.
 
+This page is about **project archive** backup/restore. For comparing or
+rolling back a scene to an earlier Save/Close marker inside an open project,
+see :ref:`help_restore_points` (Revision Compare).
+
 Backup
 ------
 

@@ -42,13 +42,15 @@ Typical first session
 
 1. Create or open a project from home.
 2. Select a scene in the :ref:`help_binder` (or create one).
-3. Draft in the :ref:`help_editor`. Your work auto-saves as you write;
-   an explicit Save or switching scenes also writes promptly.
+3. Draft in the :ref:`help_editor`. Your work is protected continuously as
+   you type; switching scenes also flushes promptly. Use **Save** when you
+   want a Restore Point you can compare or return to later
+   (:ref:`help_restore_points`).
 4. Open the Story Bible inspector to add characters, locations, or lore
    (see :ref:`help_story_bible`). Names and aliases highlight in the
    editor.
 5. Close the project cleanly when you are done so the write lock is
-   released and your latest work is saved.
+   released, a Restore Point is recorded, and your latest work is saved.
 
 Read-only warning
 -----------------

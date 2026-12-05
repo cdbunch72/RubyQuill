@@ -33,5 +33,7 @@ Closing cleanly
 ---------------
 
 Use **Close** on the Project ribbon (or leave via home) so RubyQuill can
-save, release the lock, and disconnect cleanly. Prefer that over killing the
-browser tab when you can.
+create a Restore Point, release the lock, and disconnect cleanly. Prefer that
+over killing the browser tab when you can — a hard tab close still tries to
+flush unsaved HTML for crash safety, but it does **not** create a Restore
+Point. See :ref:`help_restore_points`.
