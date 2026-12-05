@@ -13,11 +13,12 @@ Requires **Python 3.12+** (Sphinx 8).
 
 ```bash
 cd docs
-python3.12 -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+make venv                   # creates .venv + installs requirements (Python 3.12+)
 make html                   # → _build/html/index.html
 ```
+
+Override the interpreter with `make venv PYTHON=python3.13` if needed.
+Activate with `source .venv/bin/activate` only if you want an interactive shell.
 
 Live reload while editing:
 

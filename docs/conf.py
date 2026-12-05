@@ -29,6 +29,7 @@ html_theme_options = {
     "light_css_variables": {
         "color-brand-primary": "#b42318",
         "color-brand-content": "#b42318",
+        "color-highlight-on-target": "transparent",
         "color-sidebar-background": "#c62828",
         "color-sidebar-background-border": "#a61f1f",
         "color-sidebar-brand-text": "#ffffff",
@@ -46,6 +47,7 @@ html_theme_options = {
     "dark_css_variables": {
         "color-brand-primary": "#f97066",
         "color-brand-content": "#f97066",
+        "color-highlight-on-target": "transparent",
         "color-sidebar-background": "#7a1212",
         "color-sidebar-background-border": "#5c0e0e",
         "color-sidebar-brand-text": "#ffffff",
