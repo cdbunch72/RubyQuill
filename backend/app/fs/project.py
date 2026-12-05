@@ -53,9 +53,11 @@ DEFAULT_PROJECT = {
     "emoji_export": DEFAULT_EMOJI_EXPORT,
     "book_title": "",
     "content_note": "",
+    "dedication": "",
     "copyright": "",
     "imprint_name": "",
     "imprint_logo": None,
+    "cover_image": None,
     "custom_styles": default_custom_styles(),
     "project_fonts": [],
     "typography": normalize_preferences({})["typography"],
@@ -429,6 +431,7 @@ class ProjectService:
         for key, default in (
             ("book_title", ""),
             ("content_note", ""),
+            ("dedication", ""),
             ("copyright", ""),
             ("imprint_name", ""),
         ):
@@ -437,6 +440,9 @@ class ProjectService:
                 dirty = True
         if "imprint_logo" not in data:
             data["imprint_logo"] = None
+            dirty = True
+        if "cover_image" not in data:
+            data["cover_image"] = None
             dirty = True
         targets = data.get("compile_targets")
         if not isinstance(targets, list):
@@ -503,9 +509,11 @@ class ProjectService:
             "emoji_export",
             "book_title",
             "content_note",
+            "dedication",
             "copyright",
             "imprint_name",
             "imprint_logo",
+            "cover_image",
             "lore_bfs",
             "author",
             "title",

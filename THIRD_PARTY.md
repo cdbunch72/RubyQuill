@@ -78,6 +78,10 @@ redistributable; keep upstream notices with any shipped font files.
 Optional future EPUB emoji rendering may use **blackrenderer** (Apache-2.0) —
 compatible with MPL-2.0; not a current runtime dependency.
 
+EPUB packages are hand-rolled (stdlib `zipfile`). Do **not** add **EbookLib**
+(AGPL-3.0+). CI downloads **EPUBCheck** (BSD-3-Clause, w3c/epubcheck) as a
+validation JAR only — not shipped in the app runtime image.
+
 ## First-party assets
 
 App logos under `logo/` and `frontend/public/logo/` are Gemstone Software /

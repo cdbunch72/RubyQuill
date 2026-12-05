@@ -29,7 +29,7 @@ from app.fs.tree import (
     load_matter_folder,
 )
 
-PageKind = Literal["chapter", "back"]
+PageKind = Literal["chapter", "back", "front"]
 
 _IMG_SRC_RE = re.compile(
     r'(<img\b[^>]*\bsrc=")([^"]+)(")',
@@ -78,9 +78,11 @@ class BookMeta:
     project_title: str
     author: str
     content_note: str
+    dedication: str
     copyright: str  # holder only
     imprint_name: str
     imprint_logo_src: str | None
+    cover_image_src: str | None
     project_slug: str
     year: str
 
@@ -89,6 +91,7 @@ class BookMeta:
 class CompileIR:
     meta: BookMeta
     pages: list[CompilePage] = field(default_factory=list)
+    front_pages: list[CompilePage] = field(default_factory=list)
     front_matter_html: str = ""
     toc_entries: list[TocEntry] = field(default_factory=list)
     # True → nested <ol> (name-only chapter labels). False → nested unmarked <ul>.
@@ -275,30 +278,62 @@ def build_toc_html(entries: list[TocEntry], *, ordered: bool) -> str:
     return "\n".join(parts)
 
 
+def _map_asset_image(
+    cfg_path: str | None,
+    *,
+    image_map: dict[str, str],
+    used_images: set[str],
+) -> str | None:
+    if not isinstance(cfg_path, str) or not cfg_path.strip():
+        return None
+    rel = cfg_path.strip().lstrip("/")
+    if not rel.startswith("assets/images/"):
+        name = Path(rel).name
+        rel = f"assets/images/{name}"
+    name = Path(rel).name
+    zip_rel = f"images/{name}"
+    image_map[rel] = zip_rel
+    used_images.add(name)
+    return zip_rel
+
+
+def _id_included(include_ids: set[str] | None, node_id: str) -> bool:
+    return include_ids is None or node_id in include_ids
+
+
 def build_compile_ir(
     project_slug: str,
     *,
     settings: Settings | None = None,
+    include_ids: set[str] | None = None,
+    config_override: dict[str, Any] | None = None,
 ) -> CompileIR:
     settings = settings or get_settings()
     root = resolve_project(project_slug, settings)
-    config = ProjectService(settings).get(project_slug)
+    config = dict(ProjectService(settings).get(project_slug))
+    if config_override:
+        for key, value in config_override.items():
+            if value is not None or key in (
+                "imprint_logo",
+                "cover_image",
+            ):
+                config[key] = value
     tree = load_manuscript_tree(project_slug)
     front = load_matter_folder(project_slug, "front_matter")
     back = load_matter_folder(project_slug, "back_matter")
 
-    imprint_logo_cfg = config.get("imprint_logo")
-    imprint_zip: str | None = None
     image_map: dict[str, str] = {}
     used_images: set[str] = set()
-
-    if isinstance(imprint_logo_cfg, str) and imprint_logo_cfg.strip():
-        rel = imprint_logo_cfg.strip().lstrip("/")
-        if rel.startswith("assets/images/"):
-            name = Path(rel).name
-            imprint_zip = f"images/{name}"
-            image_map[rel] = imprint_zip
-            used_images.add(name)
+    imprint_zip = _map_asset_image(
+        config.get("imprint_logo") if isinstance(config.get("imprint_logo"), str) else None,
+        image_map=image_map,
+        used_images=used_images,
+    )
+    cover_zip = _map_asset_image(
+        config.get("cover_image") if isinstance(config.get("cover_image"), str) else None,
+        image_map=image_map,
+        used_images=used_images,
+    )
 
     project_title = str(config.get("title") or "Untitled")
     book_title = str(config.get("book_title") or "").strip() or project_title
@@ -308,9 +343,11 @@ def build_compile_ir(
         project_title=project_title,
         author=str(config.get("author") or ""),
         content_note=str(config.get("content_note") or ""),
+        dedication=str(config.get("dedication") or ""),
         copyright=str(config.get("copyright") or ""),
         imprint_name=str(config.get("imprint_name") or ""),
         imprint_logo_src=imprint_zip,
+        cover_image_src=cover_zip,
         project_slug=project_slug,
         year=year,
     )
@@ -318,24 +355,8 @@ def build_compile_ir(
     ir = CompileIR(meta=meta, image_map=image_map)
     marker_style = normalize_marker_style(config.get("footnote_marker_style"))
 
-    # Front matter fragment
+    # Front matter: per-scene pages + concat fragment for HTML index
     front_parts: list[str] = []
-    for child in front.children:
-        if isinstance(child, SceneNode):
-            body = _read_scene_body(Path(child.path))
-            body = _rewrite_images(body, image_map=image_map, used_names=used_images)
-            body = rewrite_footnote_markers(body, marker_style)
-            if body:
-                front_parts.append(body)
-    ir.front_matter_html = "\n".join(front_parts)
-
-    sections = [
-        c for c in tree.root.children if isinstance(c, FolderNode) and c.type == "section"
-    ]
-    multi_section = len(sections) > 1
-    chapter_index = 0
-    name_only_chapters = 0
-    explicit_label_chapters = 0
     used_slugs: set[str] = set()
 
     def unique_filename(prefix: str, title: str, fallback_id: str) -> tuple[str, str]:
@@ -358,18 +379,91 @@ def build_compile_ir(
         used_slugs.add(full)
         return full, f"{full}.html"
 
+    for child in front.children:
+        if not isinstance(child, SceneNode):
+            continue
+        if not _id_included(include_ids, child.id):
+            continue
+        body = _read_scene_body(Path(child.path))
+        body = _rewrite_images(body, image_map=image_map, used_names=used_images)
+        body = rewrite_footnote_markers(body, marker_style)
+        if not body:
+            continue
+        front_parts.append(body)
+        slug, filename = unique_filename("front", child.title or child.id, child.id)
+        ir.front_pages.append(
+            CompilePage(
+                kind="front",
+                id=child.id,
+                title=child.title or "Front Matter",
+                slug=slug,
+                filename=filename,
+                heading_html=escape_plain(child.title or "Front Matter"),
+                body_html=body,
+            )
+        )
+    ir.front_matter_html = "\n".join(front_parts)
+
+    sections = [
+        c for c in tree.root.children if isinstance(c, FolderNode) and c.type == "section"
+    ]
+    # Count included chapters for multi-section TOC (sections with ≥1 included chapter)
+    # Manuscript inclusion is driven by scene ids when include_ids is set.
+    # Chapter/section ids are UI cascade helpers; if a chapter id is present with
+    # no listed scenes, include all of that chapter's scenes.
+    def selected_scenes_for_chapter(chapter: FolderNode) -> list[SceneNode]:
+        scenes = [s for s in chapter.children if isinstance(s, SceneNode)]
+        if include_ids is None:
+            return scenes
+        listed = [s for s in scenes if s.id in include_ids]
+        if listed:
+            return listed
+        if chapter.id in include_ids:
+            return scenes
+        return []
+
+    included_sections: list[FolderNode] = []
     for section in sections:
         chapters = [
             c
             for c in section.children
             if isinstance(c, FolderNode) and c.type == "chapter"
         ]
-        if multi_section and chapters:
-            ir.toc_entries.append(
-                TocEntry(kind="section", title=section.title, href=None, section_id=section.id)
-            )
+        if any(selected_scenes_for_chapter(ch) for ch in chapters):
+            included_sections.append(section)
+
+    multi_section = len(included_sections) > 1
+    chapter_index = 0
+    name_only_chapters = 0
+    explicit_label_chapters = 0
+
+    for section in sections:
+        chapters = [
+            c
+            for c in section.children
+            if isinstance(c, FolderNode) and c.type == "chapter"
+        ]
+        section_chapter_pages: list[tuple[FolderNode, list[SceneNode]]] = []
 
         for chapter in chapters:
+            selected = selected_scenes_for_chapter(chapter)
+            if selected:
+                section_chapter_pages.append((chapter, selected))
+
+        if not section_chapter_pages:
+            continue
+
+        if multi_section:
+            ir.toc_entries.append(
+                TocEntry(
+                    kind="section",
+                    title=section.title,
+                    href=None,
+                    section_id=section.id,
+                )
+            )
+
+        for chapter, selected_scenes in section_chapter_pages:
             chapter_index += 1
             nd_raw = chapter.meta.get("number_display")
             nd = nd_raw if isinstance(nd_raw, str) else None
@@ -377,7 +471,6 @@ def build_compile_ir(
             display, num_label, _has_title = chapter_display_title(
                 chapter.title, chapter_index, nd
             )
-            # Name-only TOC labels → <ol>; Chapter N / Chapter N: title → <ul>
             if nd_norm == "title":
                 name_only_chapters += 1
                 toc_label = (chapter.title or "").strip() or display
@@ -386,9 +479,7 @@ def build_compile_ir(
                 toc_label = display
 
             scene_bodies: list[str] = []
-            for scene in chapter.children:
-                if not isinstance(scene, SceneNode):
-                    continue
+            for scene in selected_scenes:
                 body = _read_scene_body(Path(scene.path))
                 body = _rewrite_images(
                     body, image_map=image_map, used_names=used_images
@@ -410,9 +501,9 @@ def build_compile_ir(
                 rel = header_image.strip()
                 name = Path(rel).name
                 header_zip = f"images/{name}"
-                image_map[rel if rel.startswith("assets/") else f"assets/images/{name}"] = (
-                    header_zip
-                )
+                image_map[
+                    rel if rel.startswith("assets/") else f"assets/images/{name}"
+                ] = header_zip
                 used_images.add(name)
 
             page = CompilePage(
@@ -438,9 +529,11 @@ def build_compile_ir(
                 )
             )
 
-    # Back matter: one page per scene
+    # Back matter: one page per included scene
     for child in back.children:
         if not isinstance(child, SceneNode):
+            continue
+        if not _id_included(include_ids, child.id):
             continue
         body = _read_scene_body(Path(child.path))
         body = _rewrite_images(body, image_map=image_map, used_names=used_images)
@@ -460,10 +553,7 @@ def build_compile_ir(
             TocEntry(kind="back", title=page.title, href=filename)
         )
 
-    # <ol> only when every chapter uses name-only (number_display=title)
-    ir.toc_ordered = (
-        name_only_chapters > 0 and explicit_label_chapters == 0
-    )
+    ir.toc_ordered = name_only_chapters > 0 and explicit_label_chapters == 0
 
     cards = list_cards(project_slug, settings=settings)
     ir.glossary_values = {
@@ -472,7 +562,6 @@ def build_compile_ir(
         "glossary.lore": build_glossary_html(cards, "lore"),
     }
 
-    # Ensure image_map only for files that exist
     cleaned_map: dict[str, str] = {}
     for rel, zip_rel in image_map.items():
         path = root / rel
@@ -484,6 +573,11 @@ def build_compile_ir(
         else:
             ir.warnings.append(f"Missing image: {rel}")
     ir.image_map = cleaned_map
+    # Drop cover/imprint refs if image missing
+    if meta.cover_image_src and meta.cover_image_src not in cleaned_map.values():
+        meta.cover_image_src = None
+    if meta.imprint_logo_src and meta.imprint_logo_src not in cleaned_map.values():
+        meta.imprint_logo_src = None
     return ir
 
 
@@ -494,10 +588,18 @@ def base_placeholder_values(ir: CompileIR) -> dict[str, str]:
         "projecttitle": escape_plain(meta.project_title),
         "author": escape_plain(meta.author),
         "content_note": escape_plain(meta.content_note),
+        "dedication": escape_plain(meta.dedication).replace("\n", "<br />\n"),
         "copyright": escape_plain(meta.copyright),
         "year": escape_plain(meta.year),
         "imprint": escape_plain(meta.imprint_name),
-        "imprint_logo": imprint_logo_html(meta.imprint_logo_src, meta.imprint_name or "Imprint"),
+        "imprint_logo": imprint_logo_html(
+            meta.imprint_logo_src, meta.imprint_name or "Imprint"
+        ),
+        "cover_image": (
+            f'<img class="rq-cover-image" src="{escape_plain(meta.cover_image_src)}" alt="" />'
+            if meta.cover_image_src
+            else ""
+        ),
         "front_matter": ir.front_matter_html,
         "toc": build_toc_html(ir.toc_entries, ordered=ir.toc_ordered),
         "nav_home": '<a class="rq-nav-home" href="index.html">Contents</a>',

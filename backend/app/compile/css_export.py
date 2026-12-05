@@ -27,6 +27,7 @@ def _style_decls(
     *,
     emoji_color: str = DEFAULT_EMOJI_FONT_COLOR,
     emoji_mono: str = DEFAULT_EMOJI_FONT_MONO,
+    include_font_colors: bool = True,
 ) -> list[str]:
     decls: list[str] = []
     if attrs.get("font_family"):
@@ -47,7 +48,7 @@ def _style_decls(
     if attrs.get("underline") is True:
         decls.append("text-decoration: underline")
     color = attrs.get("color")
-    if isinstance(color, str) and color:
+    if include_font_colors and isinstance(color, str) and color:
         if color in PRINT_NAMED_FONT_COLORS:
             decls.append(f"color: {PRINT_NAMED_FONT_COLORS[color]}")
         elif len(color) == 7 and color.startswith("#"):
@@ -75,11 +76,13 @@ def _rule(
     *,
     emoji_color: str = DEFAULT_EMOJI_FONT_COLOR,
     emoji_mono: str = DEFAULT_EMOJI_FONT_MONO,
+    include_font_colors: bool = True,
 ) -> str:
     decls = _style_decls(
         style.get("attrs") or {},
         emoji_color=emoji_color,
         emoji_mono=emoji_mono,
+        include_font_colors=include_font_colors,
     )
     if not decls:
         return ""
@@ -95,9 +98,10 @@ def build_book_style_rules(
     *,
     emoji_color: str = DEFAULT_EMOJI_FONT_COLOR,
     emoji_mono: str = DEFAULT_EMOJI_FONT_MONO,
+    include_font_colors: bool = True,
 ) -> str:
     if not custom_styles:
-        return ""
+        custom_styles = {}
     rules: list[str] = []
     para = custom_styles.get("paragraph") or {}
     for style_id, style in para.items():
@@ -110,6 +114,7 @@ def build_book_style_rules(
                 style,
                 emoji_color=emoji_color,
                 emoji_mono=emoji_mono,
+                include_font_colors=include_font_colors,
             )
         )
         rules.append(
@@ -118,6 +123,7 @@ def build_book_style_rules(
                 style,
                 emoji_color=emoji_color,
                 emoji_mono=emoji_mono,
+                include_font_colors=include_font_colors,
             )
         )
         if style_id == "heading_1":
@@ -127,6 +133,7 @@ def build_book_style_rules(
                     style,
                     emoji_color=emoji_color,
                     emoji_mono=emoji_mono,
+                    include_font_colors=include_font_colors,
                 )
             )
         elif style_id == "heading_2":
@@ -136,6 +143,7 @@ def build_book_style_rules(
                     style,
                     emoji_color=emoji_color,
                     emoji_mono=emoji_mono,
+                    include_font_colors=include_font_colors,
                 )
             )
         elif style_id == "heading_3":
@@ -145,6 +153,7 @@ def build_book_style_rules(
                     style,
                     emoji_color=emoji_color,
                     emoji_mono=emoji_mono,
+                    include_font_colors=include_font_colors,
                 )
             )
         elif style_id == "block_quote":
@@ -154,6 +163,7 @@ def build_book_style_rules(
                     style,
                     emoji_color=emoji_color,
                     emoji_mono=emoji_mono,
+                    include_font_colors=include_font_colors,
                 )
             )
         elif style_id == "normal":
@@ -163,6 +173,7 @@ def build_book_style_rules(
                     style,
                     emoji_color=emoji_color,
                     emoji_mono=emoji_mono,
+                    include_font_colors=include_font_colors,
                 )
             )
     char = custom_styles.get("character") or {}
@@ -175,6 +186,7 @@ def build_book_style_rules(
                 style,
                 emoji_color=emoji_color,
                 emoji_mono=emoji_mono,
+                include_font_colors=include_font_colors,
             )
         )
         css_class = (style.get("export") or {}).get("css_class") or f"rq-char-{style_id}"
@@ -184,12 +196,13 @@ def build_book_style_rules(
                 style,
                 emoji_color=emoji_color,
                 emoji_mono=emoji_mono,
+                include_font_colors=include_font_colors,
             )
         )
 
-    # Always-on theme color classes for HTML
-    for name, hex_color in PRINT_NAMED_FONT_COLORS.items():
-        rules.append(f".theme_{name} {{ color: {hex_color}; }}")
+    if include_font_colors:
+        for name, hex_color in PRINT_NAMED_FONT_COLORS.items():
+            rules.append(f".theme_{name} {{ color: {hex_color}; }}")
 
     return "\n".join(r for r in rules if r)
 

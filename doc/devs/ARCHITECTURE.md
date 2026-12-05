@@ -10,7 +10,7 @@ On-disk layouts and schemas: [`SPEC.md`](./SPEC.md). HTTP/WebSocket contracts: [
 
 1. **Pure structured HTML ground truth (no Markdown editing):** Authors write in a WYSIWYG rich-text canvas (TipTap/ProseMirror). Scenes persist as clean, human-readable, paragraph-formatted `.html` files. Markdown is never the primary editing format (only as an input converter for pasted AI text in v2).
 2. **Crash-proof local filesystem first:** Zero opaque binary databases. Flat HTML and JSON with UUIDv7 identifiers, append-only WAL, atomic renames, session locking, and automated Git commits.
-3. **Story IDE vs. final print typesetter:** RubyQuill drafts, organizes, and worldbuilds. It compiles a static **HTML site zip** (book profile; blog later) with `<$placeholder>` templates; `.docx` / `.epub` follow later for Vellum/Atticus or direct use.
+3. **Story IDE vs. final print typesetter:** RubyQuill drafts, organizes, and worldbuilds. It compiles a static **HTML site zip** and **EPUB 3** (book profile; blog later) with `<$placeholder>` templates; `.docx` follows later for Vellum/Atticus or direct use.
 
 ---
 
@@ -104,25 +104,26 @@ Single-pass counter (strip tags/comments/annotations, unescape entities, em-dash
 
 ## 7. Compiler & export (Milestone 4)
 
-### HTML book zip (shipped)
+### HTML book zip + EPUB (shipped)
 
-1. Job API (`POST /api/projects/{slug}/compile`) builds a profile-agnostic **page IR** off the event loop (thread); status under `_exports/jobs/`.
+1. Job API (`POST /api/projects/{slug}/compile`) builds a profile-agnostic **page IR** off the event loop (thread); status under `_exports/jobs/`. Optional `include_ids` (binder selection) and per-job `overrides` for export fields.
 2. Walk manuscript sections → chapters → scenes; concatenate scenes per chapter (no scene titles by default; keep scene breaks).
 3. Strip comments; expand closed `<$…>` / `data-rq-var` placeholders; inject glossaries.
-4. **Book profile:** generated `index.html` from editable `export/templates/book/` — title, author, content note, **inlined binder front_matter**, TOC, copyright/imprint; one HTML file per chapter; **back_matter scenes as pages after chapters**.
-5. Package `css/`, used `fonts/` (WOFF2), used `images/` into a website-ready zip.
+4. **HTML book profile:** generated `index.html` from editable `export/templates/book/` — title, author, content note, **inlined binder front_matter**, TOC, copyright/imprint; one HTML file per chapter; **back_matter scenes as pages after chapters**.
+5. **EPUB 3 profile (hand-rolled, no EbookLib):** editable `export/templates/epub/` with paper-book `front_matter/` pages (cover, title, copyright/colophon, dedication, content note — vertically + horizontally centered where appropriate); `nav.xhtml` + OPF spine; mono emoji fonts; color CSS only when `export_font_colors`.
+6. Package assets into HTML site zip and/or `.epub` (both → wrapper zip). EPUBCheck runs in CI on a fixture compile, not at runtime.
 
 TOC: section headings only when more than one section; `<ol>` when chapters have real titles, plain `<ul>` when labels are generic “Chapter N”.
 
 ### Later targets
 
-- `.docx` / `.epub` writers (no ODT). Image greyscale/bw variants deferred.
+- `.docx` writer (no ODT). Image greyscale/bw variants deferred. EPUB color-emoji via blackrenderer parked in TODO.
 
 ### Font colors at compile
 
 - Scan used `theme_*` / `custom_color_*` classes (and named-style `attrs.color`).
 - **HTML (always):** emit color-only CSS — `.theme_red { color: #b42318; }`, `.custom_color_a1b2c3 { color: #a1b2c3; }` (print palette from SPEC).
-- **docx / epub (later):** include color only when `export_font_colors` is `true`.
+- **epub / docx:** include color only when `export_font_colors` is `true`.
 
 ---
 
@@ -141,4 +142,4 @@ TOC: section headings only when more than one section; `<ol>` when chapters have
 | **2** | Done | 3-pane IDE, DnD binder, live metrics, custom nodes (breaks, footnotes, comments) |
 | **2.5** | Done | Toolbar + bubble menu; named styles + export maps; core + Google fonts; lists; tables; asset picker; figure+caption |
 | **3** | Done | Story Bible CRUD, lore highlighting + HoverCards, BFS context, Hunspell (`spylls`) + project dictionary |
-| **4** | In progress | HTML book zip compile (IR, `<$placeholders>`, jobs, book template pack); DOCX/EPUB later; glossaries; export metadata UI |
+| **4** | In progress | HTML book zip + EPUB compile (IR, `<$placeholders>`, jobs, book/epub template packs, compile options + binder include); DOCX later; glossaries; export metadata UI |

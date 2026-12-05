@@ -149,9 +149,11 @@ class ProjectConfigPatch(BaseModel):
     emoji_export: Optional[Literal["auto", "color", "mono"]] = None
     book_title: Optional[str] = None
     content_note: Optional[str] = None
+    dedication: Optional[str] = None
     copyright: Optional[str] = None
     imprint_name: Optional[str] = None
     imprint_logo: Optional[str] = None
+    cover_image: Optional[str] = None
     lore_bfs: Optional[dict[str, Any]] = None
     author: Optional[str] = None
     shared: Optional[bool] = None

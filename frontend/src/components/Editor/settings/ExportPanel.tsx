@@ -23,12 +23,18 @@ export function ExportPanel({
   const [contentNote, setContentNote] = useState(
     String(config.content_note || "")
   );
+  const [dedication, setDedication] = useState(
+    String(config.dedication || "")
+  );
   const [copyright, setCopyright] = useState(String(config.copyright || ""));
   const [imprintName, setImprintName] = useState(
     String(config.imprint_name || "")
   );
   const [imprintLogo, setImprintLogo] = useState<string | null>(
     (config.imprint_logo as string | null | undefined) ?? null
+  );
+  const [coverImage, setCoverImage] = useState<string | null>(
+    (config.cover_image as string | null | undefined) ?? null
   );
   const [htmlProfile, setHtmlProfile] = useState<"book" | "blog">(
     config.html_profile === "blog" ? "blog" : "book"
@@ -43,15 +49,18 @@ export function ExportPanel({
   );
   const [saving, setSaving] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerKind, setPickerKind] = useState<"imprint" | "cover">("imprint");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!active) return;
     setBookTitle(String(config.book_title || ""));
     setContentNote(String(config.content_note || ""));
+    setDedication(String(config.dedication || ""));
     setCopyright(String(config.copyright || ""));
     setImprintName(String(config.imprint_name || ""));
     setImprintLogo((config.imprint_logo as string | null | undefined) ?? null);
+    setCoverImage((config.cover_image as string | null | undefined) ?? null);
     setHtmlProfile(config.html_profile === "blog" ? "blog" : "book");
     setExportFontColors(Boolean(config.export_font_colors));
     setCompileTargets(
@@ -79,9 +88,11 @@ export function ExportPanel({
       const res = await api.patchProjectConfig(projectSlug, {
         book_title: bookTitle,
         content_note: contentNote,
+        dedication,
         copyright,
         imprint_name: imprintName,
         imprint_logo: imprintLogo,
+        cover_image: coverImage,
         html_profile: htmlProfile,
         export_font_colors: exportFontColors,
         compile_targets: compileTargets,
@@ -99,7 +110,7 @@ export function ExportPanel({
       <div className="flex h-full flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <p className="mb-3 text-sm text-ink-600">
-            Fields used on the HTML title page and colophon.
+            Fields used on HTML and EPUB title pages, dedication, and colophon.
           </p>
           <div className="flex flex-col gap-3 text-sm">
             <label className="flex flex-col gap-1">
@@ -114,12 +125,53 @@ export function ExportPanel({
                 Leave blank to use the project title ({config.title}).
               </span>
             </label>
+            <div className="flex flex-col gap-1">
+              <span className="text-ink-700">Cover image</span>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setPickerKind("cover");
+                    setPickerOpen(true);
+                  }}
+                >
+                  Choose…
+                </Button>
+                {coverImage ? (
+                  <>
+                    <span className="truncate text-xs text-ink-600">
+                      {coverImage}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setCoverImage(null)}
+                    >
+                      Clear
+                    </Button>
+                  </>
+                ) : (
+                  <span className="text-xs text-ink-500">None</span>
+                )}
+              </div>
+            </div>
             <label className="flex flex-col gap-1">
               <span className="text-ink-700">Content note</span>
               <textarea
                 className="min-h-[4rem] rounded border border-ink-200 bg-paper px-2 py-1.5"
                 value={contentNote}
                 onChange={(e) => setContentNote(e.target.value)}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-ink-700">Dedication</span>
+              <textarea
+                className="min-h-[3rem] rounded border border-ink-200 bg-paper px-2 py-1.5"
+                value={dedication}
+                onChange={(e) => setDedication(e.target.value)}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -149,7 +201,10 @@ export function ExportPanel({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setPickerOpen(true)}
+                  onClick={() => {
+                    setPickerKind("imprint");
+                    setPickerOpen(true);
+                  }}
                 >
                   Choose…
                 </Button>
@@ -232,7 +287,11 @@ export function ExportPanel({
         onOpenChange={setPickerOpen}
         projectSlug={projectSlug}
         onSelect={(img) => {
-          setImprintLogo(img.path);
+          if (pickerKind === "cover") {
+            setCoverImage(img.path);
+          } else {
+            setImprintLogo(img.path);
+          }
           setPickerOpen(false);
         }}
       />

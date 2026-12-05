@@ -64,19 +64,32 @@ def render_html_book_zip(
     job_id: str,
     settings: Settings | None = None,
     progress: ProgressCb | None = None,
+    include_ids: set[str] | None = None,
+    config_override: dict[str, Any] | None = None,
+    ir: CompileIR | None = None,
 ) -> Path:
     """Build IR, render book profile, write zip under _exports/<job_id>/."""
     settings = settings or get_settings()
     root = resolve_project(project_slug, settings)
     ensure_export_layout(root)
-    config = ProjectService(settings).get(project_slug)
+    config = dict(ProjectService(settings).get(project_slug))
+    if config_override:
+        for key, value in config_override.items():
+            if value is not None or key in ("imprint_logo", "cover_image"):
+                config[key] = value
 
     def report(pct: int, msg: str) -> None:
         if progress:
             progress(pct, msg)
 
     report(5, "Building manuscript IR")
-    ir = build_compile_ir(project_slug, settings=settings)
+    if ir is None:
+        ir = build_compile_ir(
+            project_slug,
+            settings=settings,
+            include_ids=include_ids,
+            config_override=config_override,
+        )
 
     # Expand placeholders inside front matter / page bodies with glossary etc.
     base = base_placeholder_values(ir)
@@ -221,17 +234,28 @@ def compile_html_to_zip(
     job_id: str,
     settings: Settings | None = None,
     progress: ProgressCb | None = None,
+    include_ids: set[str] | None = None,
+    config_override: dict[str, Any] | None = None,
+    ir: CompileIR | None = None,
 ) -> dict[str, Any]:
     from app.fs.backup_restore import download_basename
     from app.fs.project import ProjectService
 
     zip_path = render_html_book_zip(
-        project_slug, job_id=job_id, settings=settings, progress=progress
+        project_slug,
+        job_id=job_id,
+        settings=settings,
+        progress=progress,
+        include_ids=include_ids,
+        config_override=config_override,
+        ir=ir,
     )
     try:
         cfg = ProjectService(settings).get(project_slug)
     except FileNotFoundError:
         cfg = {}
+    if config_override:
+        cfg = {**cfg, **{k: v for k, v in config_override.items() if v is not None}}
     book_title = str(cfg.get("book_title") or "").strip()
     title = book_title or str(cfg.get("title") or "") or project_slug
     artifact_name = f"{download_basename(title, fallback=project_slug)}-html.zip"

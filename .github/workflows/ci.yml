@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install backend deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install pytest
+
+      - name: Download EPUBCheck
+        env:
+          EPUBCHECK_VERSION: "5.1.0"
+        run: |
+          set -euo pipefail
+          mkdir -p tools/epubcheck
+          curl -fsSL -o /tmp/epubcheck.zip \
+            "https://github.com/w3c/epubcheck/releases/download/v${EPUBCHECK_VERSION}/epubcheck-${EPUBCHECK_VERSION}.zip"
+          unzip -q /tmp/epubcheck.zip -d /tmp/epubcheck
+          JAR=$(find /tmp/epubcheck -name 'epubcheck.jar' | head -n1)
+          test -n "$JAR"
+          cp "$JAR" tools/epubcheck/epubcheck.jar
+          echo "RQ_EPUBCHECK_JAR=$PWD/tools/epubcheck/epubcheck.jar" >> "$GITHUB_ENV"
+
+      - name: Pytest
+        working-directory: backend
+        run: python -m pytest -q

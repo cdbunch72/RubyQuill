@@ -55,9 +55,10 @@ Prefix: `/api/projects`. Slugs are URL-encoded project titles (see SPEC).
 | GET | `/api/projects/{slug}/backup` | Download `{title}-YYYY-MM-DD.zip` (excludes locks/WAL/pointer; comment `RubyQuill-backup;v1`; includes recovery kit) |
 | GET/PATCH | `/api/projects/{slug}/config` | Read / patch project config (`author`, `shared`, `custom_styles`, `project_fonts`, …). `shared=true` requires custom path |
 | POST | `/api/projects/{slug}/git/commit` | Manual git checkpoint (`{ "summary" }`) |
-| POST | `/api/projects/{slug}/compile` | Start HTML compile job `{ "targets": ["html"], "profile?": "book" }` → **202-shaped** `{ job_id, job }` (**409** if busy) |
+| POST | `/api/projects/{slug}/compile` | Start compile job. Body: `{ "targets": ["html"\|"epub", …], "profile?": "book", "include_ids?": ["…"], "overrides?": { book_title, content_note, dedication, copyright, imprint_name, imprint_logo, cover_image } }` → **202** `{ job_id, job }` (**409** if busy). Single target → that artifact; both → wrapper zip |
+| POST | `/api/projects/{slug}/compile/reset-epub-front-matter` | Restore stock `export/templates/epub/front_matter/*` |
 | GET | `/api/projects/{slug}/compile/{job_id}` | Job status (`queued` / `running` / `done` / `error`) |
-| GET | `/api/projects/{slug}/compile/{job_id}/download` | Download HTML site zip when `done` |
+| GET | `/api/projects/{slug}/compile/{job_id}/download` | Download HTML zip, `.epub`, or multi-target wrapper zip when `done` |
 
 ### Restore Points
 

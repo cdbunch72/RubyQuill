@@ -164,7 +164,41 @@ type Props = {
     headerImage: string | null
   ) => Promise<void>;
   onOpenSettings?: () => void;
+  /** When set, binder shows compile-include checkboxes (session selection). */
+  compileIncludeIds?: Set<string> | null;
+  onCompileIncludeToggle?: (
+    nodeId: string,
+    cascadeIds: string[],
+    include: boolean
+  ) => void;
 };
+
+function CompileIncludeCheck({
+  nodeId,
+  cascadeIds,
+  includeIds,
+  onToggle,
+}: {
+  nodeId: string;
+  cascadeIds: string[];
+  includeIds: Set<string>;
+  onToggle: (nodeId: string, cascadeIds: string[], include: boolean) => void;
+}) {
+  const checked = includeIds.has(nodeId);
+  return (
+    <input
+      type="checkbox"
+      className="h-3.5 w-3.5 shrink-0 accent-ink-800"
+      checked={checked}
+      title={checked ? "Include in compile" : "Exclude from compile"}
+      onClick={(e) => e.stopPropagation()}
+      onChange={(e) => {
+        e.stopPropagation();
+        onToggle(nodeId, cascadeIds, e.target.checked);
+      }}
+    />
+  );
+}
 
 type Editing = {
   kind: NodeKind;
@@ -229,6 +263,7 @@ function FolderHeader({
   onSelect,
   depth = 0,
   menu,
+  leading,
 }: {
   id: string;
   label: string;
@@ -239,6 +274,7 @@ function FolderHeader({
   onSelect?: () => void;
   depth?: number;
   menu?: React.ReactNode;
+  leading?: React.ReactNode;
 }) {
   const body = (
     <div
@@ -261,6 +297,7 @@ function FolderHeader({
         }
       }}
     >
+      {leading}
       {open ? (
         <ChevronDown className="h-3.5 w-3.5 shrink-0" />
       ) : (
@@ -293,6 +330,7 @@ function SortableRow({
   icon,
   selected,
   onClick,
+  leading,
   trailing,
   kind,
   editing,
@@ -315,6 +353,7 @@ function SortableRow({
   icon: React.ReactNode;
   selected?: boolean;
   onClick?: () => void;
+  leading?: React.ReactNode;
   trailing?: React.ReactNode;
   kind: "chapter" | "scene";
   editing: boolean;
@@ -368,6 +407,7 @@ function SortableRow({
           {...attributes}
           {...(editing ? {} : listeners)}
         >
+          {leading}
           {trailing}
           <span className="shrink-0">{icon}</span>
           {editing ? (
@@ -493,7 +533,11 @@ export function Binder({
   onCreateLore,
   onSetChapterHeaderImage,
   onOpenSettings,
+  compileIncludeIds = null,
+  onCompileIncludeToggle,
 }: Props) {
+  const includeMode =
+    compileIncludeIds != null && typeof onCompileIncludeToggle === "function";
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({
     "region:front_matter": false,
@@ -924,6 +968,22 @@ export function Binder({
           }
           onToggle={() => toggle(regionKey)}
           onSelect={() => setSelection({ kind: "matter", region })}
+          leading={
+            includeMode && compileIncludeIds && scenes.length > 0 ? (
+              <CompileIncludeCheck
+                nodeId={scenes[0].id}
+                cascadeIds={scenes.map((s) => s.id)}
+                includeIds={
+                  scenes.every((s) => compileIncludeIds.has(s.id))
+                    ? compileIncludeIds
+                    : new Set<string>()
+                }
+                onToggle={(_id, cascade, include) =>
+                  onCompileIncludeToggle!(cascade[0], cascade, include)
+                }
+              />
+            ) : undefined
+          }
           menu={
             !readOnly ? (
               <ContextMenu.Item
@@ -960,6 +1020,16 @@ export function Binder({
                   kind="scene"
                   disabled={readOnly}
                   icon={<FileText className="h-3.5 w-3.5" />}
+                  leading={
+                    includeMode && compileIncludeIds ? (
+                      <CompileIncludeCheck
+                        nodeId={scene.id}
+                        cascadeIds={[]}
+                        includeIds={compileIncludeIds}
+                        onToggle={onCompileIncludeToggle!}
+                      />
+                    ) : undefined
+                  }
                   selected={
                     selectedSceneId === scene.id || isSelected("scene", scene.id)
                   }
@@ -1079,6 +1149,23 @@ export function Binder({
                         );
                       }}
                     >
+                      {includeMode && compileIncludeIds ? (
+                        <CompileIncludeCheck
+                          nodeId={section.id}
+                          cascadeIds={(section.children ?? []).flatMap((ch) =>
+                            ch.type === "chapter"
+                              ? [
+                                  ch.id,
+                                  ...(ch.children ?? [])
+                                    .filter((s) => s.type === "scene")
+                                    .map((s) => s.id),
+                                ]
+                              : []
+                          )}
+                          includeIds={compileIncludeIds}
+                          onToggle={onCompileIncludeToggle!}
+                        />
+                      ) : null}
                       {isOpen(section.id) ? (
                         <ChevronDown className="h-3.5 w-3.5 shrink-0" />
                       ) : (
@@ -1194,6 +1281,18 @@ export function Binder({
                                 }
                                 disabled={readOnly}
                                 droppable
+                                leading={
+                                  includeMode && compileIncludeIds ? (
+                                    <CompileIncludeCheck
+                                      nodeId={chapter.id}
+                                      cascadeIds={(chapter.children ?? [])
+                                        .filter((s) => s.type === "scene")
+                                        .map((s) => s.id)}
+                                      includeIds={compileIncludeIds}
+                                      onToggle={onCompileIncludeToggle!}
+                                    />
+                                  ) : undefined
+                                }
                                 selected={isSelected("chapter", chapter.id)}
                                 onClick={() =>
                                   setSelection({
@@ -1295,6 +1394,18 @@ export function Binder({
                                           kind="scene"
                                           disabled={readOnly}
                                           droppable
+                                          leading={
+                                            includeMode && compileIncludeIds ? (
+                                              <CompileIncludeCheck
+                                                nodeId={scene.id}
+                                                cascadeIds={[]}
+                                                includeIds={compileIncludeIds}
+                                                onToggle={
+                                                  onCompileIncludeToggle!
+                                                }
+                                              />
+                                            ) : undefined
+                                          }
                                           icon={
                                             <FileText className="h-3.5 w-3.5" />
                                           }

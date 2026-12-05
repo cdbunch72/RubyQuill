@@ -1,11 +1,13 @@
-"""Manuscript compile: IR, placeholders, HTML book profile, jobs."""
+"""Manuscript compile: IR, placeholders, HTML/EPUB profiles, jobs."""
 
 from __future__ import annotations
 
 __all__ = [
     "CompileBusyError",
     "get_job",
+    "run_compile_job",
     "run_html_compile_job",
+    "start_compile",
     "start_html_compile",
 ]
 

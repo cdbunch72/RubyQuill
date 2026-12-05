@@ -122,10 +122,14 @@ export type ProjectConfig = {
   /** Export title; empty → project title at compile. */
   book_title?: string;
   content_note?: string;
+  /** Dedication text for EPUB front matter. */
+  dedication?: string;
   /** Copyright holder only; template adds © and year. */
   copyright?: string;
   imprint_name?: string;
   imprint_logo?: string | null;
+  /** Cover image path (`assets/images/…`) for EPUB. */
+  cover_image?: string | null;
   compile_targets?: string[];
   custom_styles?: CustomStyles;
   project_fonts?: ProjectFont[];

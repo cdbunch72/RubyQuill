@@ -252,6 +252,33 @@ function emptyMatter(type: "front_matter" | "back_matter", title: string): TreeN
   };
 }
 
+/** All section / chapter / scene / matter ids for compile include defaults. */
+function collectCompileIncludeIds(
+  tree: TreeNode,
+  frontMatter: TreeNode,
+  backMatter: TreeNode
+): Set<string> {
+  const ids = new Set<string>();
+  for (const section of tree.children ?? []) {
+    if (section.type !== "section") continue;
+    ids.add(section.id);
+    for (const chapter of section.children ?? []) {
+      if (chapter.type !== "chapter") continue;
+      ids.add(chapter.id);
+      for (const scene of chapter.children ?? []) {
+        if (scene.type === "scene") ids.add(scene.id);
+      }
+    }
+  }
+  for (const scene of frontMatter.children ?? []) {
+    if (scene.type === "scene") ids.add(scene.id);
+  }
+  for (const scene of backMatter.children ?? []) {
+    if (scene.type === "scene") ids.add(scene.id);
+  }
+  return ids;
+}
+
 export function IdeShell({
   slug,
   title,
@@ -316,6 +343,9 @@ export function IdeShell({
     null
   );
   const [compileOpen, setCompileOpen] = useState(false);
+  const [compileIncludeIds, setCompileIncludeIds] = useState<Set<string> | null>(
+    null
+  );
   const [compareOpen, setCompareOpen] = useState(false);
   const [comparePoints, setComparePoints] = useState<RestorePoint[]>([]);
   const [compareTipId, setCompareTipId] = useState<string | null>(null);
@@ -1330,7 +1360,12 @@ export function IdeShell({
       onDelete: () => {
         void deleteProject();
       },
-      onCompile: () => setCompileOpen(true),
+      onCompile: () => {
+        setCompileIncludeIds(
+          collectCompileIncludeIds(tree, frontMatter, backMatter)
+        );
+        setCompileOpen(true);
+      },
       onRevisionCompare: () => {
         void enterRevisionCompare();
       },
@@ -1342,6 +1377,9 @@ export function IdeShell({
       downloadBackup,
       renameProject,
       deleteProject,
+      tree,
+      frontMatter,
+      backMatter,
       enterRevisionCompare,
     ]
   );
@@ -1677,6 +1715,19 @@ export function IdeShell({
               });
             }}
             onOpenSettings={() => openSettings("general")}
+            compileIncludeIds={compileIncludeIds}
+            onCompileIncludeToggle={(nodeId, cascadeIds, include) => {
+              setCompileIncludeIds((prev) => {
+                const next = new Set(prev ?? []);
+                const all = [nodeId, ...cascadeIds];
+                if (include) {
+                  for (const id of all) next.add(id);
+                } else {
+                  for (const id of all) next.delete(id);
+                }
+                return next;
+              });
+            }}
           />
         </Panel>
         <PanelResizeHandle className="w-1 bg-ink-200 transition-colors hover:bg-ink-400" />
@@ -1730,11 +1781,18 @@ export function IdeShell({
             </div>
             <CompileDialog
               open={compileOpen}
-              onOpenChange={setCompileOpen}
+              onOpenChange={(next) => {
+                setCompileOpen(next);
+                if (!next) setCompileIncludeIds(null);
+              }}
               projectSlug={projectSlug}
+              projectConfig={projectConfig}
+              includeIds={
+                compileIncludeIds ? [...compileIncludeIds] : null
+              }
               exportTemplatesPath={
                 projectConfig?.path
-                  ? `${projectConfig.path}/export/templates/book`
+                  ? `${projectConfig.path}/export/templates`
                   : undefined
               }
             />

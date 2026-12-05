@@ -583,9 +583,11 @@ export const api = {
       emoji_export?: "auto" | "color" | "mono";
       book_title?: string;
       content_note?: string;
+      dedication?: string;
       copyright?: string;
       imprint_name?: string;
       imprint_logo?: string | null;
+      cover_image?: string | null;
       compile_targets?: string[];
       author?: string;
       shared?: boolean;
@@ -612,11 +614,30 @@ export const api = {
 
   startCompile: (
     slug: string,
-    body: { targets?: string[]; profile?: string } = { targets: ["html"] }
+    body: {
+      targets?: string[];
+      profile?: string;
+      include_ids?: string[];
+      overrides?: {
+        book_title?: string;
+        content_note?: string;
+        dedication?: string;
+        copyright?: string;
+        imprint_name?: string;
+        imprint_logo?: string | null;
+        cover_image?: string | null;
+      };
+    } = { targets: ["html"] }
   ) =>
     request<{ job_id: string; job: CompileJob }>(
       `/api/projects/${encodeSlug(slug)}/compile`,
       { method: "POST", body: JSON.stringify(body) }
+    ),
+
+  resetEpubFrontMatter: (slug: string) =>
+    request<{ ok: boolean; path: string }>(
+      `/api/projects/${encodeSlug(slug)}/compile/reset-epub-front-matter`,
+      { method: "POST", body: "{}" }
     ),
 
   getCompileJob: (slug: string, jobId: string) =>

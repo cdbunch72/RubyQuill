@@ -199,9 +199,11 @@ Default seed on project create:
   "emoji_font_color": "Noto Color Emoji",
   "emoji_export": "auto",
   "content_note": "",
+  "dedication": "",
   "copyright": "",
   "imprint_name": "",
   "imprint_logo": null,
+  "cover_image": null,
   "custom_styles": { },
   "project_fonts": [],
   "lore_bfs": { "max_depth": 2, "max_token_budget": 4000 }
@@ -222,14 +224,16 @@ Existing projects migrate missing `owner` from `author`/`user_name`, `shared: fa
 |-------|--------|
 | `html_profile` | `"book"` (default). Reserved: `"blog"`. |
 | `book_title` | Export title; empty → project `title`. |
-| `content_note` | Plain text on the generated HTML index. |
+| `content_note` | Plain text (HTML index + EPUB centered page). |
+| `dedication` | Plain text for EPUB dedication page (HTML ignores). |
 | `copyright` | Copyright **holder** only; template adds `©` and year. |
 | `imprint_name` | Imprint / publisher label. |
 | `imprint_logo` | Project-relative image path (`assets/images/…`) or `null`. |
+| `cover_image` | Project-relative image path for EPUB cover (`assets/images/…`) or `null`. |
 
 ### `export_font_colors`
 
-Default `false`. Controls whether **docx / epub** include font colors at compile (later). **HTML always includes** color-only CSS for used `theme_*` / `custom_color_*` classes and for `attrs.color` on named styles.
+Default `false`. Controls whether **docx / epub** include font colors at compile. **HTML always includes** color-only CSS for used `theme_*` / `custom_color_*` classes and for `attrs.color` on named styles.
 
 ### Emoji fonts
 
