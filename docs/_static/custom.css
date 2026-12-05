@@ -20,17 +20,29 @@ body[data-theme="dark"] .sidebar-logo {
   justify-content: center;
 }
 
-/* Deep-link / :target highlight — left rail instead of Furo’s yellow wash */
+/* Deep-link / :target highlight — left rail instead of Furo’s yellow wash.
+   Sphinx puts empty <span id="…"> labels before headings; style the heading,
+   not the empty span (which otherwise draws a bar above the title). */
 :target {
   background-color: transparent !important;
-  border-left: 3px solid var(--color-brand-primary);
-  padding-left: 0.6rem;
-  margin-left: -0.6rem;
   scroll-margin-top: 1rem;
 }
 
-section:target,
-span:target,
+span:target {
+  border-left: none !important;
+  padding-left: 0 !important;
+  margin-left: 0 !important;
+  background-color: transparent !important;
+}
+
+span:target + h1,
+span:target + h2,
+span:target + h3,
+span:target + h4,
+section:target > h1,
+section:target > h2,
+section:target > h3,
+section:target > h4,
 h1:target,
 h2:target,
 h3:target,
