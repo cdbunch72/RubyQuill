@@ -15,7 +15,7 @@ The fixed toolbar uses tabs:
 **Project**
   New, Open, Close, Save, Backup, Restore, Compile, Revision Compare,
   Rename, Delete.
-  **Save** and **Close** create a :ref:`help_restore_points` (and Close
+  **Save** and **Close** create a :ref: `Restore Point <help-restore-points>` (and Close
   releases the write lock). Opening another project closes the current one
   the same way. Compile opens the compile dialog (:ref:`help_compile`).
   Backup and archive restore are covered in :ref:`help_backup`.
