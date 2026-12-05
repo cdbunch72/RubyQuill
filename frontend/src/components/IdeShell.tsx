@@ -1235,7 +1235,7 @@ export function IdeShell({
             className="flex items-center gap-2 font-display text-lg font-semibold tracking-tight text-ink-900"
           >
             <img
-              src="/logo/Ruby_Quill_logo_64.png"
+              src="/logo/RubyQuill_logo.svg"
               alt=""
               className="h-6 w-6"
             />

@@ -236,7 +236,7 @@ export function ProjectHome({ onOpened }: Props) {
       <div className="w-full max-w-lg space-y-8">
         <div className="flex items-center gap-4">
           <img
-            src="/logo/Ruby_Quill_logo.png"
+            src="/logo/RubyQuill_logo.svg"
             alt=""
             className="h-20 w-20 shrink-0 object-contain"
           />
