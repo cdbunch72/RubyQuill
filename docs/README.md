@@ -1,0 +1,31 @@
+# RubyQuill user manual (Sphinx)
+
+End-user HTML manual built with [Sphinx](https://www.sphinx-doc.org/) and
+[Furo](https://pradyunsg.me/furo/). Generated output is gitignored
+(`docs/_build/`). In the container image the build is copied to
+`/app/static/help` and served at **`/help/`**.
+
+Developer and install docs stay outside this tree (`INSTALL.md`, `doc/devs/`).
+
+## Local build
+
+Requires **Python 3.12+** (Sphinx 8).
+
+```bash
+cd docs
+python3.12 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+make html                   # → _build/html/index.html
+```
+
+Live reload while editing:
+
+```bash
+make livehtml
+```
+
+Open `_build/html/index.html` in a browser, or serve the folder with any
+static file server.
+
+Do **not** install these requirements into the backend venv.

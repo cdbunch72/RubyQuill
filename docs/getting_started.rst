@@ -1,0 +1,58 @@
+.. _help_getting_started:
+
+Getting started
+===============
+
+This page assumes RubyQuill is already running (local backend + frontend, or
+the container image). Setup details live in the repository ``INSTALL.md``.
+
+Home screen
+-----------
+
+When you open the app you land on the **home** screen:
+
+* Enter a title and create a **new project**, or
+* Open an existing project from the list, or
+* Restore a backup archive (see :ref:`help_backup`).
+
+Use the theme control in the header to choose **System**, **Light**, or
+**Dark** chrome. On dark chrome you can also pick a light (cream) or dark
+editor page.
+
+.. _help_ide_layout:
+
+IDE layout
+----------
+
+Once a project is open, the workspace is three panes:
+
+=========  ========  ===============================================
+Pane       Width     Role
+=========  ========  ===============================================
+Binder     ~22%      Manuscript tree, front/back matter, trash
+Editor     ~50%      TipTap canvas for the selected scene
+Inspector  ~28%      Story Bible, metrics, and related tools
+=========  ========  ===============================================
+
+Collapse or expand the inspector from the toolbar, or with
+:kbd:`Ctrl+\\` / :kbd:`Cmd+\\` (see :ref:`help_shortcuts`).
+
+Typical first session
+---------------------
+
+1. Create or open a project from home.
+2. Select a scene in the :ref:`help_binder` (or create one).
+3. Draft in the :ref:`help_editor`. Changes stream to a write-ahead log;
+   checkpoints write HTML periodically and on save / scene switch.
+4. Open the Story Bible inspector to add characters, locations, or lore
+   (see :ref:`help_story_bible`). Names and aliases highlight in the
+   editor.
+5. Close the project cleanly when you are done so the lock is released and
+   an auto-checkpoint can commit.
+
+Read-only warning
+-----------------
+
+Only one browser tab holds the **write lock** for a project. A second tab
+opens read-only until you force-acquire the lock or the lock goes stale.
+Details: :ref:`help_sessions`.

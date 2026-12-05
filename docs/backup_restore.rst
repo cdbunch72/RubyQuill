@@ -1,0 +1,40 @@
+.. _help_backup:
+
+Backup and restore
+==================
+
+Projects live as ordinary folders on disk. Backup packages that folder into
+a zip you can archive or move between machines.
+
+Backup
+------
+
+From the Project ribbon (or home-screen project actions), choose **Backup**.
+RubyQuill downloads a zip named like ``{slug}-YYYY-MM-DD.zip``.
+
+The archive:
+
+* Includes the project directory (without the live ``.rq.lock`` file)
+* Carries a ``RubyQuill-backup;`` zip comment on new backups
+* Embeds recovery scripts at the archive root for offline rescue if the app
+  is unavailable
+
+Restore
+-------
+
+Choose **Restore…** and pick a ``.zip`` (or legacy ``.rquill``) archive.
+Archives must contain ``rq.project_config.json``.
+
+If the project slug already exists, RubyQuill asks how to proceed:
+
+* **Overwrite** the existing project (confirm when prompted), or
+* **Restore as** a new project with a new title
+
+After a successful restore, open the project from the home screen.
+
+Offline recovery
+----------------
+
+If you cannot run RubyQuill, unzip the backup and follow
+``Recover_my_manuscript.txt`` inside the archive (``recover_manuscript.py`` /
+``recover_manuscript.ps1``).

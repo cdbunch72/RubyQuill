@@ -1,0 +1,41 @@
+.. _help_shortcuts:
+
+Keyboard shortcuts
+==================
+
+RubyQuill uses a small set of global and editor shortcuts. More bindings may
+appear over time; this list matches the current application.
+
+Global (project open)
+---------------------
+
+================================  =========================================
+Shortcut                          Action
+================================  =========================================
+:kbd:`Ctrl+\\` / :kbd:`Cmd+\\`    Toggle Story Bible inspector pane
+================================  =========================================
+
+Editor
+------
+
+================================  =========================================
+Shortcut                          Action
+================================  =========================================
+:kbd:`Ctrl+S` / :kbd:`Cmd+S`      Save (checkpoint + Git commit)
+================================  =========================================
+
+Binder
+------
+
+Common tree keys (when the binder has focus):
+
+* :kbd:`Enter` / :kbd:`Space` — activate the highlighted row
+* :kbd:`Delete` — move the selection toward trash (confirm as prompted)
+* :kbd:`Escape` — cancel an in-progress rename or dismiss focus where
+  applicable
+
+Theme
+-----
+
+Theme preference is controlled from the header select (System / Light /
+Dark), not a keyboard shortcut.

@@ -164,7 +164,7 @@ CORS already allows `localhost` / `127.0.0.1` on ports **5173** and **4173**. LA
 
 ## 2b. Podman / container (optional)
 
-Multi-stage build: `node:26-slim` compiles the frontend; `python:3.14-slim` runs uvicorn + Dulwich and serves the SPA on port **8000**.
+Multi-stage build: `node:26-slim` compiles the frontend; a Sphinx stage builds the user manual; `python:3.14-slim` runs uvicorn + Dulwich and serves the SPA (and manual) on port **8000**.
 
 ```bash
 podman build -t rubyquill -f Containerfile .
@@ -172,8 +172,11 @@ podman run --rm -p 8000:8000 -v rubyquill-data:/data rubyquill
 ```
 
 - App: http://127.0.0.1:8000  
-- API docs: http://127.0.0.1:8000/docs  
+- User manual: http://127.0.0.1:8000/help/  
+- API docs (OpenAPI): http://127.0.0.1:8000/docs  
 - Persist `/data` for projects (`$XDG_DATA_HOME`) and config (`$XDG_CONFIG_HOME`)
+
+Local manual builds (separate docs venv, not the backend): see [`docs/README.md`](./docs/README.md).
 
 Docker works the same with `docker build` / `docker run` if you prefer.
 
@@ -271,6 +274,7 @@ Archives must contain `rq.project_config.json`. New backups carry a `RubyQuill-b
 | Project create / checkpoint fails with Dulwich error | Corrupt or non-git project dir | Delete the bad project folder under `projects_dir`, or inspect `.git` with a system Git install |
 | Port 5173 or 8000 in use | Another process bound | Stop the other process, or change Vite/uvicorn ports (update CORS if you change frontend origin) |
 | Container UI blank / only API works | Static assets missing from image | Rebuild with `Containerfile`; confirm `/app/static/index.html` exists in the image |
+| `/help/` missing in container | Docs stage failed or image outdated | Rebuild with `Containerfile`; confirm `/app/static/help/index.html` exists in the image |
 | Stuck read-only | Another session holds the lock | Use **Force Acquire Lock**, wait for stale timeout, or delete `.rq.lock` only if you know no other writer is active |
 | Config / projects in unexpected places | `XDG_*` env vars | Check `XDG_CONFIG_HOME` and `XDG_DATA_HOME`, or set `projects_dir` in `config.toml` |
 | Spellcheck always empty / errors | `spylls` not installed | Re-run `pip install -r requirements.txt` in the backend venv |
@@ -281,6 +285,7 @@ Archives must contain `rq.project_config.json`. New backups carry a `RubyQuill-b
 ## Related docs
 
 - [`README.md`](./README.md) — overview and quick start  
+- [`docs/`](./docs/) — user manual (Sphinx); served at `/help/` in the container  
 - [`doc/devs/ARCHITECTURE.md`](./doc/devs/ARCHITECTURE.md) — design, pipelines, milestones  
 - [`doc/devs/SPEC.md`](./doc/devs/SPEC.md) — on-disk layout and file formats  
 - [`doc/devs/API.md`](./doc/devs/API.md) — HTTP & WebSocket routes  

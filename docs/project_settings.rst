@@ -1,0 +1,86 @@
+.. _help_settings:
+
+Project settings
+================
+
+Open settings from the binder gear or from the Home tab paintbrush (Styles).
+The dialog uses a sidebar of tabs. Changes on each tab are saved with that
+tab’s **Save** control unless noted otherwise.
+
+.. _help_settings_general:
+
+General
+-------
+
+* **Project title** — shown read-only here. Use **Rename** on the Project
+  ribbon to change the title (that also renames the project folder on disk).
+* **Author** — used in compile templates and imprint metadata.
+
+.. _help_settings_export:
+
+Export
+------
+
+Configure book export metadata used by the HTML book profile:
+
+* Imprint name and optional imprint logo
+* Related export fields shown in the panel (content note, copyright, and
+  similar template inputs)
+
+These values feed the generated site zip described in :ref:`help_compile`.
+
+.. _help_settings_styles:
+
+Styles
+------
+
+Manage named **paragraph** and **character** styles: font family (core or
+project fonts), size, spacing, first-line indent, and color tokens. Styles
+map to export CSS; keep a small, consistent set rather than one-off
+formatting in every scene.
+
+The editor Home tab picks from this library.
+
+.. _help_settings_fonts:
+
+Fonts
+-----
+
+* Review bundled **core** faces available to every project.
+* Add **project fonts** from Google Fonts (stored as WOFF2 under the
+  project). New faces appear in the style picker alongside core fonts.
+
+App chrome uses bundled Plex Sans and Source Serif; those are separate from
+manuscript style faces.
+
+.. _help_settings_emoji:
+
+Emoji
+-----
+
+Choose mono and color emoji font preferences and how emoji should export
+(``auto``, ``color``, or ``mono``). The editor always keeps a usable emoji
+fallback stack; compile subsets color emoji when appropriate and can fall
+back to mono for print-oriented output.
+
+.. _help_settings_footnotes:
+
+Footnotes
+---------
+
+* **Marker style** — ``ordinal`` (1, 2, 3…), ``symbol``, or ``id`` (use the
+  footnote’s id as the marker text).
+* **Placement** — project preference for where notes gather at compile
+  (for example end of chapter). Editor storage keeps note bodies with the
+  scene; compile applies placement.
+
+See also :ref:`help_footnotes` for inserting notes while writing.
+
+.. _help_settings_substitutions:
+
+Substitutions
+-------------
+
+Typography helpers such as smart quotes, em dashes, and ellipses, plus any
+**custom** trigger → replacement pairs you define. Built-in substitutions
+can be toggled; custom ones need a non-empty trigger.
